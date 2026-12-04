@@ -16,6 +16,8 @@ import { openItem } from "./js/calendar.js";
 import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
+import { needsNumbers, openPerf, funnelCfg } from "./js/funnel.js";
+import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts } from "./js/desktop.js";
 
 // menu with sub-items that open underneath; each sub-item sets that page's state
 const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({behavior:"smooth", block:"start"}), 60);
@@ -23,7 +25,7 @@ const NAV = [
   ["home","Home"],
   ["calendar","Calendar", () => [["cal","Calendar", () => true, () => {}], ["up","Coming up", () => false, () => scrollTo("upcoming")]]],
   ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
-  ["analytics","Analytics", () => [["ig","Instagram", () => true, () => {}]]],
+  ["analytics","Analytics", () => [["funnel","Content funnel"],["monthly","Monthly account totals"]].map(([k, l]) => [k, l, () => (S.anTab === "monthly" ? "monthly" : "funnel") === k, () => { S.anTab = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
   ["drive","Drive"],
   ["sops","SOPs", () => S.sops.filter(s => !s.hidden).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || (a.order ?? 9) - (b.order ?? 9))
@@ -64,6 +66,7 @@ function renderHeader(){
   const n = notifications(), seen = load("hub.nseen." + S.meId) || "", seenNow = seenSticky();
   const count = n.filter(x => x.sticky ? !seenNow.has(x.key) : (x.at || "") > seen).length;
   const b = document.getElementById("bell-count"); b.textContent = count; b.hidden = !count;
+  alertNew(n);
   renderChatButton();
   const pv = document.getElementById("preview-bar");
   pv.hidden = !(realAdmin() && S.preview);
@@ -87,30 +90,44 @@ function notifications(){
   const out = [];
   for (const c of posts().filter(c => ownersFor(c).includes(S.meId) && !isDone(c) && c.publishDate && daysUntil(c.publishDate) <= 2)){
     const d = daysUntil(c.publishDate);
-    out.push({sticky:true, key:`post:${c.id}:${d < 0 ? "late" : "soon"}`, tone:d < 0 ? "bad" : "warn", label:d < 0 ? `${-d}d past date` : d === 0 ? "Goes up today" : `Goes up ${fmtShort(c.publishDate)}`, text:c.title, go:() => openItem(c.id)});
+    out.push({sticky:true, key:`post:${c.id}:${d < 0 ? "late" : "soon"}`, tone:d < 0 ? "bad" : "warn", label:d < 0 ? `${-d}d past date` : d === 0 ? "Goes up today" : `Goes up ${fmtShort(c.publishDate)}`, text:c.title, ref:{kind:"post", id:c.id}});
   }
+  // the day after and a week after a post goes up, its owner logs the numbers
+  for (const x of needsNumbers(true))
+    out.push({sticky:true, key:`perf:${x.c.id}:${x.p}:${x.step}`, tone:x.step === "7" ? "bad" : "warn", label:x.step === "7" ? `Add 7-day numbers · ${x.p}` : `Add 24-hour numbers · ${x.p}`, text:x.c.title, ref:{kind:"perf", id:x.c.id}});
+  // the people chosen in Analytics → Rules & tags hear when a post goes up (so they can reshare it)
+  if (funnelCfg().notifyOnPublish.includes(S.meId))
+    for (const c of posts().filter(c => c.publishedAt && isDone(c) && !ownersFor(c).includes(S.meId) && daysUntil(c.publishedAt.slice(0, 10)) >= -14))
+      out.push({at:c.publishedAt, label:`New post on ${c.platforms.join(" + ")}`, text:c.title, ref:{kind:"post", id:c.id}});
   for (const t of S.tasks.filter(t => isMyTask(t) && !t.done && t.due && daysUntil(t.due) <= 2))
-    out.push({sticky:true, key:`task:${t.id}:${daysUntil(t.due) < 0 ? "late" : "soon"}`, tone:daysUntil(t.due) < 0 ? "bad" : "warn", label:daysUntil(t.due) < 0 ? "Request late" : "Request due", text:t.text, go:() => openTask(t.id)});
+    out.push({sticky:true, key:`task:${t.id}:${daysUntil(t.due) < 0 ? "late" : "soon"}`, tone:daysUntil(t.due) < 0 ? "bad" : "warn", label:daysUntil(t.due) < 0 ? "Request late" : "Request due", text:t.text, ref:{kind:"task", id:t.id}});
   for (const m of S.messages.filter(m => m.authorId !== S.meId && !m.taskId && ((m.mentions || []).includes(S.meId) || (m.thread.startsWith("dm:") && m.thread.slice(3).split("|").includes(S.meId))))){
     const isDm = m.thread.startsWith("dm:"), post = S.content.find(c => c.id === m.thread);
     out.push({at:m.createdAt, label:isDm ? `${nameOf(m.authorId)} sent you a message` : `${nameOf(m.authorId)} mentioned you` + (post ? ` on “${post.title}”` : ` in ${threadTitle(m.thread)}`), text:m.text,
-      go:() => post ? openItem(post.id) : openChat(m.thread)});
+      ref:post ? {kind:"post", id:post.id} : {kind:"chat", id:m.thread}});
   }
   for (const t of S.tasks.filter(t => isMyTask(t) && !t.done && t.createdBy && t.createdBy !== S.meId))
-    out.push({at:t.createdAt, label:`New request from ${nameOf(t.createdBy)}`, text:t.text, go:() => openTask(t.id)});
+    out.push({at:t.createdAt, label:`New request from ${nameOf(t.createdBy)}`, text:t.text, ref:{kind:"task", id:t.id}});
   return out;
 }
+function openRef(ref){
+  if (!ref) return;
+  if (ref.kind === "post") openItem(ref.id); else if (ref.kind === "task") openTask(ref.id); else if (ref.kind === "perf") openPerf(ref.id); else if (ref.kind === "chat") openChat(ref.id);
+}
+setupDesktop(openRef);
 document.getElementById("bell").onclick = () => {
   const p = document.getElementById("notif");
   if (!p.hidden){ p.hidden = true; return; }
   const seen = load("hub.nseen." + S.meId) || "", n = notifications();
   const now = n.filter(x => x.sticky), recent = n.filter(x => !x.sticky).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 25);
-  const row = x => h("button",{class:"n-item" + (!x.sticky && (x.at || "") > seen ? " unread" : ""), type:"button", onclick:() => { p.hidden = true; x.go(); }},
+  const row = x => h("button",{class:"n-item" + (!x.sticky && (x.at || "") > seen ? " unread" : ""), type:"button", onclick:() => { p.hidden = true; openRef(x.ref); }},
     h("div",{class:"n-top"}, x.sticky ? h("span",{class:"pill " + x.tone}, x.label) : h("b",{}, x.label), x.at ? h("span",{class:"muted small"}, relTime(x.at)) : null),
     h("div",{class:"n-text"}, x.text.length > 120 ? x.text.slice(0, 120) + "…" : x.text));
   p.replaceChildren(h("div",{class:"n-head"}, h("h3",{},"Notifications"), h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:() => p.hidden = true}, icon("close", 16))),
     !n.length ? h("div",{class:"empty"},"You're all caught up.")
-      : h("div",{}, now.length ? h("div",{class:"n-sec"},"Needs you") : null, ...now.map(row), recent.length ? h("div",{class:"n-sec"},"Recent") : null, ...recent.map(row)));
+      : h("div",{}, now.length ? h("div",{class:"n-sec"},"Needs you") : null, ...now.map(row), recent.length ? h("div",{class:"n-sec"},"Recent") : null, ...recent.map(row)),
+    canAlert() && !alertsOn() ? h("div",{class:"n-foot"}, h("span",{class:"small muted"},"Get these as desktop alerts, like Slack."),
+      h("button",{class:"btn sm", type:"button", onclick:async () => { if (await turnOnAlerts()) p.hidden = true; }},"Turn on")) : null);
   p.hidden = false;
   if (recent.length) save("hub.nseen." + S.meId, recent[0].at);
   save(STICKY_KEY(), JSON.stringify(now.map(x => x.key)));
@@ -264,6 +281,7 @@ function start(){
   }, onErr);
   db.doc("config/links").onSnapshot(d => { S.links = d.exists ? d.data() : {}; renderMain(); }, onErr);
   db.doc("config/meetings").onSnapshot(d => { S.meetCfg = d.exists ? d.data() : null; renderMain(); }, onErr);
+  db.doc("config/funnel").onSnapshot(d => { S.funnelCfg = d.exists ? d.data() : null; renderHeader(); renderMain(); }, onErr);
 }
 // security rules read ownerIds from each post, so an admin's session keeps them matching the fixed owner rules
 let syncing = false;

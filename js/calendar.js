@@ -5,6 +5,9 @@ import { S, db, h, icon, isAdmin, realAdmin, registerView, renderMain, setView, 
 import { threadList, composer, updateThreads } from "./chat.js";
 import { prepSection } from "./requests.js";
 import { openMeeting } from "./meeting.js";
+import { perfSection } from "./funnel.js";
+// the first time a post is marked Published, note when (the funnel and the "new post" alerts use it)
+const upAt = (raw, st) => st === "published" && !raw?.publishedAt ? {publishedAt:new Date().toISOString()} : {};
 
 const visible = () => posts().filter(c => !S.brandOff.has(c.brand) && c.platforms.some(p => !S.platformOff.has(p)));
 const ownerTag = c => ownersFor(c).map(id => initials(nameOf(id))).join(" + ");
@@ -166,7 +169,7 @@ export function openItem(id, day){
   const c = normItem(raw || {brand:"FIESTA", platform:"Instagram", format:"Carousel", status:"todo", publishDate:day || ""});
   if (!isAdmin() && ownersFor(c).includes(S.meId)){ openOwnItem(id, c); return; }
   if (!isAdmin()){
-    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), prepSection(c), discussion(c)]);
+    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), perfSection(c), prepSection(c), discussion(c)]);
     updateThreads(); return;
   }
   const f = {
@@ -181,7 +184,7 @@ export function openItem(id, day){
   let status = c.status;
   const seg = h("div",{class:"seg status-seg", role:"group", "aria-label":"Progress"}, ...STATUS.map(([k, l]) => h("button",{type:"button", class:"st-" + k, "aria-pressed":String(status === k), onclick:async ev => {
     status = k; seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget)));
-    if (id){ try{ await db.collection("content").doc(id).update({status:k, updatedAt:new Date().toISOString()}); toast(`Marked ${l}.`); }catch(e){ toast(dbErr(e)); } }
+    if (id){ try{ await db.collection("content").doc(id).update({status:k, ...upAt(raw, k), updatedAt:new Date().toISOString()}); toast(`Marked ${l}.`); }catch(e){ toast(dbErr(e)); } }
   }}, h("i",{}), l)));
   const ownerTxt = h("div",{class:"owner-fixed"});
   const paintOwner = () => { ownerTxt.textContent = ownersFor({platform:plats.value[0], title:f.title.value, type:c.type}).map(nameOf).join(", ") + "  ·  set automatically"; };
@@ -200,11 +203,11 @@ export function openItem(id, day){
         const list = plats.value, formats = rows.formats(list), postUrls = rows.urls(list);
         const data = {title, brand:f.brand.value, platform:list[0], platforms:list, format:formats[list[0]], formats, publishDate:f.publishDate.value,
           notes:f.notes.value.trim(), driveUrl:f.driveUrl.value.trim(), postUrls, postUrl:postUrls[list[0]], status,
-          ownerIds:ownersFor({platform:list[0], title, type:c.type}), updatedAt:new Date().toISOString()};
+          ownerIds:ownersFor({platform:list[0], title, type:c.type}), ...upAt(raw, status), updatedAt:new Date().toISOString()};
         try{ if (id) await db.collection("content").doc(id).update(data); else await db.collection("content").add({...data, createdAt:data.updatedAt});
           closeDrawer(); toast(id ? "Saved." : "Added to the calendar."); }catch(e){ msg.textContent = dbErr(e); }
       }}, id ? "Save changes" : "Add to calendar")), msg,
-    id ? prepSection(c) : null, id ? discussion(c) : null
+    id ? perfSection(c) : null, id ? prepSection(c) : null, id ? discussion(c) : null
   ]);
   updateThreads();
 }
@@ -231,10 +234,10 @@ function openOwnItem(id, c){
     h("div",{class:"d-actions"}, h("span",{class:"small muted"},"The date is set by an admin."),
       h("button",{class:"btn primary", type:"button", onclick:async () => {
         if (realAdmin() && S.preview){ closeDrawer(); toast("Preview: nothing was saved."); return; }
-        try{ await db.collection("content").doc(id).update({status, notes:notes.value.trim(), driveUrl:drive.value.trim(), postUrls:rows.urls(c.platforms), postUrl:rows.urls(c.platforms)[c.platform], updatedAt:new Date().toISOString()});
+        try{ await db.collection("content").doc(id).update({status, notes:notes.value.trim(), driveUrl:drive.value.trim(), postUrls:rows.urls(c.platforms), postUrl:rows.urls(c.platforms)[c.platform], ...upAt(S.content.find(x => x.id === id), status), updatedAt:new Date().toISOString()});
           closeDrawer(); toast("Saved."); }catch(e){ msg.textContent = dbErr(e); }
       }},"Save")), msg,
-    prepSection(c), discussion(c)
+    perfSection(c), prepSection(c), discussion(c)
   ]);
   updateThreads();
 }

@@ -13,14 +13,16 @@ The FIESTA media team's internal site: content calendar, events and role charts,
 | `index.html` | Page shell: sign-in gate, sidebar, top bar, chat button |
 | `app.js` | Entry: sign-in, menu, notifications, live data |
 | `js/core.js` | Shared state, helpers, content rules (owners, statuses, events) |
-| `js/*.js` | One file per page: home, calendar, requests, analytics, team, drive, sops, cycle (How we work), access, chat |
+| `js/*.js` | One file per page: home, calendar, requests, analytics (+ `funnel.js`, the content funnel), team, drive, sops, cycle (How we work), access, chat; plus `village.js`, `meeting.js`, `desktop.js` (desktop app and alerts) |
 | `firebase.js` | Firestore/Auth wrapper and access helpers |
 | `config.js` | Firebase project keys and bootstrap admin emails (**edit this**) |
 | `firestore.rules` | Database security rules (**paste into Firebase**) |
 | `styles.css` | Design tokens (orange primary, FIESTA orange / FoundHERs pink) and all layout |
-| `assets/` | Logo |
+| `assets/` | Logo and app icons |
+| `manifest.webmanifest`, `sw.js` | Make the hub installable as a desktop app and show its desktop alerts |
+| `tools/` | Google Apps Scripts: request emails (`email-hook.gs`) and the Instagram sync (`instagram-sync.gs`, setup in `docs/INSTAGRAM-SYNC.md`) |
 
-Not committed (see `.gitignore`): `data-export/` (team data for the first import), `claude-artifact/` (the earlier Claude prototype), `brand/` (source brand files).
+Not committed (see `.gitignore`): `data-export/` (team data for the first import, and the tracker export for Analytics → Import tracker), `claude-artifact/` (the earlier Claude prototype), `brand/` (source brand files), and any spreadsheet, note or document dropped into the folder.
 
 ## Access levels
 
@@ -50,10 +52,17 @@ Only emails on the Access list (or in `ADMIN_EMAILS`) can sign in.
 
 ## Handing over to a new owner
 
-1. **GitHub:** Settings → Collaborators → add them, or Settings → General → Transfer ownership.
-2. **Firebase:** Project settings → Users and permissions → Add member → Owner.
-3. Add their email to `ADMIN_EMAILS` (config.js) and `bootstrapAdmin()` (firestore.rules, then Publish). Optionally remove the previous owner's.
-4. On the Access page, make them Admin.
+The hub lives in three places, and all three need the new owner. Do them in this order, then the old owner can step back.
+
+1. **GitHub (the code and the site address):** Settings → Collaborators → add them, or Settings → General → Transfer ownership.
+   Transferring moves the site address to `https://<new-user>.github.io/fiesta-hub/`: add that address in Firebase → Authentication → Settings → Authorized domains, and share the new link with the team.
+2. **Firebase (sign-in and all the data):** Project settings → Users and permissions → Add member → Owner.
+3. **Admin emails:** add their email to `ADMIN_EMAILS` (config.js) and `bootstrapAdmin()` (firestore.rules, then Publish). Optionally remove the previous owner's.
+4. **In the hub:** Access page → make them Admin.
+5. **Google Apps Scripts** (only the ones you set up): the request-email hook and the Instagram sync run as the person who set them up. The new owner sets up their own copy (`docs/INSTAGRAM-SYNC.md`, "Handing it over") and the old owner deletes theirs.
+6. **Meta (Instagram sync):** make sure the new owner is an admin of FIESTA's Facebook Page, so they can make a new token.
+
+No data moves: the team's posts, numbers, requests and chat stay in the same Firebase project throughout.
 
 ## Notes
 

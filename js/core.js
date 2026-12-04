@@ -125,7 +125,7 @@ export function avatar(t, size){
 /* ---------- content model ---------- */
 export const BRANDS = { FIESTA:{label:"FIESTA", c:"var(--fiesta)"}, FoundHERs:{label:"FoundHERs", c:"var(--foundhers)"} };
 export const PLATFORMS = {
-  Instagram:{label:"Instagram", icon:"instagram", formats:["Carousel","Reel","Story"]},
+  Instagram:{label:"Instagram", icon:"instagram", formats:["Carousel","Reel","Photo","Story"]},
   LinkedIn:{label:"LinkedIn", icon:"linkedin", formats:["Post"]},
   Newsletter:{label:"Newsletter", icon:"newsletter", formats:["Newsletter"], alone:true}
 };
@@ -143,6 +143,7 @@ export function normItem(c){
   if (!BRANDS[brand]) brand = "FIESTA";
   if (!platform) platform = c.type === "Newsletter" ? "Newsletter" : "Instagram";
   let format = c.format;
+  if (format === "Photo post") format = "Photo";
   if (!PLATFORMS[platform].formats.includes(format)) format = platform === "Instagram" ? (["Poster","Post"].includes(format) ? "Carousel" : (format || "Carousel")) : PLATFORMS[platform].formats[0];
   // one post can go to several platforms (Instagram + LinkedIn), each with its own format and post link.
   // `platform` / `format` / `postUrl` stay as the first platform's values, so single-platform code keeps working.

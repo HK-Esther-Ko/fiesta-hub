@@ -1,5 +1,6 @@
-// Analytics: monthly KPIs per platform (Instagram first). Numbers are entered by hand once a month.
+// Analytics: the content funnel (js/funnel.js) and the monthly Instagram account totals, entered by hand once a month.
 import { S, db, h, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
+import { viewFunnel } from "./funnel.js";
 
 export const METRICS = [
   ["igNewFollowers","New followers","Insights → Followers → follows minus unfollows for the month"],
@@ -60,7 +61,17 @@ export function lineChart(rows, key, size){
   return wrap;
 }
 
+// two tabs: the content funnel (every post's numbers and the winners) and the monthly Instagram account totals
 function viewAnalytics(){
+  const tab = S.anTab === "monthly" ? "monthly" : "funnel";
+  const tabs = h("div",{class:"tabs"}, ...[["funnel","Content funnel"],["monthly","Monthly account totals"]].map(([k, l]) =>
+    h("button",{class:"tab", type:"button", "aria-selected":String(k === tab), onclick:() => { S.anTab = k; renderMain(); }}, l)));
+  if (tab === "funnel") return [
+    h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"Instagram and LinkedIn are where we test. The posts that win go on to the newsletter."))),
+    tabs, ...viewFunnel()];
+  return [tabs, ...viewMonthly()];
+}
+function viewMonthly(){
   const rows = kpiRows();
   const cur = rows.find(r => r.id === S.kpiMonth) || rows[rows.length - 1];
   const idx = rows.indexOf(cur);
@@ -79,8 +90,6 @@ function viewAnalytics(){
   return [
     h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"Growth, shares and conversion are the baseline for judging every content experiment.")),
       isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null),
-    h("div",{class:"tabs"}, ...[["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]].map(([k, l]) =>
-      h("button",{class:"tab", type:"button", "aria-selected":String(k === "instagram"), disabled:k !== "instagram"}, l, k !== "instagram" ? h("span",{class:"soon"},"Soon") : null))),
     !rows.length ? h("div",{class:"card empty-big"}, h("h3",{},"No months yet"), h("p",{class:"muted"},"Add last month's numbers from Instagram Insights to start the dashboard."),
       isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null) : null,
     cur ? h("div",{class:"compare-bar"}, h("span",{class:"lbl"},"Month"), monthSel(cur.id, v => { S.kpiMonth = v; S.kpiCompare = ""; renderMain(); }),
