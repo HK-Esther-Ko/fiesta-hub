@@ -25,7 +25,7 @@ const NAV = [
   ["home","Home"],
   ["calendar","Calendar", () => [["cal","Calendar", () => true, () => {}], ["up","Coming up", () => false, () => scrollTo("upcoming")]]],
   ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
-  ["analytics","Analytics", () => [["funnel","Content funnel"],["monthly","Monthly account totals"]].map(([k, l]) => [k, l, () => (S.anTab === "monthly" ? "monthly" : "funnel") === k, () => { S.anTab = k; }])],
+  ["analytics","Analytics", () => [["performance","Performance"],["picks","Newsletter picks"],["monthly","Monthly account totals"]].map(([k, l]) => [k, l, () => (["picks","monthly"].includes(S.anTab) ? S.anTab : "performance") === k, () => { S.anTab = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
   ["drive","Drive"],
   ["sops","SOPs", () => S.sops.filter(s => !s.hidden).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || (a.order ?? 9) - (b.order ?? 9))

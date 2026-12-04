@@ -1,6 +1,6 @@
 // Analytics: the content funnel (js/funnel.js) and the monthly Instagram account totals, entered by hand once a month.
 import { S, db, h, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
-import { viewFunnel } from "./funnel.js";
+import { viewFunnel, viewNewsletterPicks } from "./funnel.js";
 
 export const METRICS = [
   ["igNewFollowers","New followers","Insights → Followers → follows minus unfollows for the month"],
@@ -61,14 +61,14 @@ export function lineChart(rows, key, size){
   return wrap;
 }
 
-// two tabs: the content funnel (every post's numbers and the winners) and the monthly Instagram account totals
+// three tabs: post performance (everyone), newsletter picks (the Wednesday decision), and monthly account totals
 function viewAnalytics(){
-  const tab = S.anTab === "monthly" ? "monthly" : "funnel";
-  const tabs = h("div",{class:"tabs"}, ...[["funnel","Content funnel"],["monthly","Monthly account totals"]].map(([k, l]) =>
+  const tab = ["picks","monthly"].includes(S.anTab) ? S.anTab : "performance";
+  const tabs = h("div",{class:"tabs"}, ...[["performance","Performance"],["picks","Newsletter picks"],["monthly","Monthly account totals"]].map(([k, l]) =>
     h("button",{class:"tab", type:"button", "aria-selected":String(k === tab), onclick:() => { S.anTab = k; renderMain(); }}, l)));
-  if (tab === "funnel") return [
-    h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"Instagram and LinkedIn are where we test. The posts that win go on to the newsletter."))),
-    tabs, ...viewFunnel()];
+  const head = h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"How our Instagram and LinkedIn posts are doing, and which ones to build on.")));
+  if (tab === "performance") return [head, tabs, ...viewFunnel()];
+  if (tab === "picks") return [head, tabs, ...viewNewsletterPicks()];
   return [tabs, ...viewMonthly()];
 }
 function viewMonthly(){
