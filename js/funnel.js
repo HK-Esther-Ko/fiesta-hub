@@ -180,6 +180,54 @@ function commentersCard(scored){
       : h("div",{class:"empty"},"Appears once the Instagram sync is running."));
 }
 
+/* ---------- content log: the tracker, made readable ---------- */
+// every post with numbers, grouped by month; numbers as bars, the score as a colour, winners tinted green (as in the sheet)
+const LOG_SORTS = [["new","Newest"],["score","Best score"],["views","Most views"]];
+function contentLog(scored){
+  const box = h("section",{class:"card cl"});
+  const q = input("cl-q", S.clQuery || "", {placeholder:"Search titles, founders, tags…", "aria-label":"Search the content log"});
+  const draw = () => {
+    const term = (S.clQuery || "").toLowerCase(), sort = S.clSort || "new";
+    let list = scored.filter(r => (!S.clWinners || r.winner) && (!term || [r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.format, r.p].join(" ").toLowerCase().includes(term)));
+    list = list.slice().sort(sort === "score" ? (a, b) => (b.index || 0) - (a.index || 0) : sort === "views" ? (a, b) => (b.m?.views || 0) - (a.m?.views || 0) : (a, b) => b.date.localeCompare(a.date));
+    // bar lengths compare each number with the biggest in view
+    const max = Object.fromEntries(["views","likes","comments","shares","saves"].map(k => [k, Math.max(1, ...list.map(r => r.m?.[k] || 0))]));
+    const row = r => {
+      const tone = r.winner ? "win" : r.index != null && r.index >= 1 ? "mid" : "low";
+      const d = parse(r.date);
+      return h("button",{class:"cl-row " + tone, type:"button", onclick:() => openPerf(r.c.id)},
+        h("div",{class:"cl-date"}, h("b",{}, d.getDate()), h("span",{}, d.toLocaleDateString("en-US",{month:"short"})), h("small",{}, d.toLocaleDateString("en-US",{weekday:"short"}))),
+        h("div",{class:"cl-main"},
+          h("div",{class:"cl-title"}, icon(PLATFORMS[r.p].icon, 14), h("span",{}, r.c.title)),
+          h("div",{class:"cl-tags"}, ...[r.c.format, r.c.pillar, r.c.hook, r.c.cta, r.c.founder && "★ " + r.c.founder].filter(Boolean).map(t => h("span",{class:"cl-tag"}, t)))),
+        h("div",{class:"cl-nums"}, ...[["views","Views"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"]].filter(([k]) => k !== "saves" || r.p === "Instagram").map(([k, l]) =>
+          h("div",{class:"cl-num"}, h("span",{class:"cl-l"}, l), h("b",{}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US")),
+            h("i",{class:"cl-bar"}, h("i",{style:`width:${(r.m?.[k] || 0) / max[k] * 100}%`}))))),
+        h("div",{class:"cl-score"}, h("b",{}, r.index ? r.index.toFixed(1) + "×" : "—"), h("span",{}, "vs typical"),
+          r.winner ? h("span",{class:"pill ok"}, "Winner") : null));
+    };
+    // newest-first lists are grouped by month, with a one-line summary of each
+    const groups = new Map();
+    if (sort === "new") for (const r of list){ const k = r.date.slice(0, 7); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    body.replaceChildren(...(!list.length ? [h("div",{class:"empty"},"Nothing matches.")] : sort !== "new" ? list.map(row)
+      : [...groups].flatMap(([k, rs]) => [h("div",{class:"cl-month"}, h("b",{}, parse(k + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})),
+          h("span",{}, `${rs.length} posts · ${rs.filter(r => r.winner).length} winners · typical score ${(median(rs.map(r => r.score)) * 100).toFixed(1)}`)), ...rs.map(row)])));
+    count.textContent = `${list.length} of ${scored.length}`;
+  };
+  const body = h("div",{class:"cl-body"}), count = h("span",{class:"small muted"});
+  q.addEventListener("input", () => { S.clQuery = q.value; draw(); });
+  const sortSeg = h("div",{class:"seg"}, ...LOG_SORTS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String((S.clSort || "new") === k), onclick:ev => {
+    S.clSort = k; sortSeg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget))); draw(); }}, l)));
+  const winBtn = h("button",{class:"fchip cl-wf", type:"button", "aria-pressed":String(!!S.clWinners), onclick:() => { S.clWinners = !S.clWinners; winBtn.setAttribute("aria-pressed", String(S.clWinners)); draw(); }}, "Winners only");
+  box.append(h("div",{class:"card-h"}, h("h3",{},"Content log"), count),
+    h("div",{class:"cl-tools"}, q, sortSeg, winBtn),
+    h("div",{class:"cl-key small muted"}, h("span",{class:"cl-sw win"}), "Winner (1.5× typical or more)", h("span",{class:"cl-sw mid"}), "Above typical", h("span",{class:"cl-sw low"}), "Below typical", " · Click a post to see or edit its numbers"),
+    body);
+  if (!scored.length) return null;
+  draw();
+  return box;
+}
+
 /* ---------- the page ---------- */
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 function breakdown(title, rows, keyFn, note){
@@ -256,15 +304,7 @@ export function viewFunnel(){
       breakdown("Content pillar", scored, r => r.c.pillar), breakdown("Format", scored, r => r.c.format),
       breakdown("Hook", scored, r => r.c.hook), breakdown("Call to action", scored, r => r.c.cta),
       breakdown("Weekday", scored, weekday), plat === "all" ? breakdown("Platform", scored, r => r.p) : null, commentersCard(scored)),
-    scored.length ? h("details",{class:"card fold", open:true}, h("summary",{}, `Content log · ${scored.length} posts with numbers`),
-      h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
-        h("thead",{}, h("tr",{}, ...["Date","Post","Platform","Pillar","Views","Likes","Comments","Shares","Saves","Score","vs typical",""].map(x => h("th",{}, x)))),
-        h("tbody",{}, ...scored.map(r => h("tr",{},
-          h("td",{class:"mono"}, fmtShort(r.date)), h("td",{}, h("button",{class:"link", type:"button", onclick:() => openPerf(r.c.id)}, r.c.title.slice(0, 48))),
-          h("td",{}, r.p), h("td",{}, r.c.pillar || "—"),
-          ...["views","likes","comments","shares","saves"].map(k => h("td",{class:"mono"}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US"))),
-          h("td",{class:"mono"}, (r.score * 100).toFixed(1)), h("td",{class:"mono"}, r.index ? r.index.toFixed(2) + "×" : "—"),
-          h("td",{}, r.winner ? h("span",{class:"pill ok"},"Winner") : null))))))) : null
+    contentLog(scored)
   ];
 }
 // the content log as a spreadsheet file, same columns as the old tracker (opens in Excel or Google Sheets)
