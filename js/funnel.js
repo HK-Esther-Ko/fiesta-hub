@@ -4,7 +4,7 @@
 //   score  = (likes + 2 × comments + 3 × shares + 3 × saves) ÷ followers on the day it was recorded
 //   winner = score ≥ 1.5 × the median score of that platform's posts from the 30 days up to it (or marked by hand)
 // Weights, the bar, the window and the tag lists live in config/funnel and are edited on the page (admins).
-import { S, db, h, icon, isAdmin, realAdmin, renderMain, parse, ymd, today, addDays, daysUntil, fmtShort, safeUrl, BRANDS, PLATFORMS,
+import { S, db, h, icon, isAdmin, realAdmin, renderMain, setHoldRender, releaseRender, parse, ymd, today, addDays, daysUntil, fmtShort, safeUrl, BRANDS, PLATFORMS,
   posts, ownersFor, normItem, nameOf, toast, dbErr, openDrawer, closeDrawer, field, input, select, textarea } from "./core.js";
 import { openItem } from "./calendar.js";
 
@@ -144,97 +144,12 @@ function crossPosts(rows){
   for (const r of rows) if (r.score != null){ if (!by.has(r.c.id)) by.set(r.c.id, {c:r.c, date:r.date}); by.get(r.c.id)[r.p] = r; }
   return [...by.values()].filter(x => TRACKED.every(p => x[p]));
 }
-// the community's most active voices: commenters the Instagram sync recorded, across the posts in view
-function commentersCard(scored){
-  const n = new Map();
-  for (const r of scored) for (const u of r.m?.commenters || []) n.set(u, (n.get(u) || 0) + 1);
-  const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 10);
-  return h("section",{class:"card fn-break"}, h("div",{class:"card-h"}, h("h3",{},"Who comments most"), h("span",{class:"small muted"},"From the Instagram sync")),
-    top.length ? h("div",{class:"fn-bars"}, ...top.map(([u, c]) => h("div",{class:"fn-bar"}, h("span",{class:"fn-k"}, "@" + u),
-      h("span",{class:"fn-track"}, h("i",{style:`width:${c / top[0][1] * 100}%`})), h("span",{class:"fn-v"}, h("b",{}, c), ` post${c === 1 ? "" : "s"}`))))
-      : h("div",{class:"empty"},"Appears once the Instagram sync is running."));
-}
-
-/* ---------- content log: the tracker as a clean table ---------- */
-// the same columns as the spreadsheet, one line per post; the result column says how it did in plain words
-const LOG_SORTS = [["new","Newest"],["best","Best result"],["views","Most views"]];
-export const verdict = r => r.winner ? ["win", "Winner"] : r.index != null && r.index >= 1 ? ["mid", "Above usual"] : r.index != null ? ["low", "Below usual"] : ["none", "First of its kind"];
-function contentLog(scored){
-  if (!scored.length) return null;
-  const q = input("cl-q", S.clQuery || "", {placeholder:"Search posts, founders, tags…", "aria-label":"Search the content log"});
-  const body = h("tbody",{}), count = h("span",{class:"small muted"});
-  const num = (r, k) => h("td",{class:"num"}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US"));
-  const draw = () => {
-    const term = (S.clQuery || "").toLowerCase(), sort = S.clSort || "new";
-    let list = scored.filter(r => (!S.clWinners || r.winner) && (!term || [r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.format, r.p].join(" ").toLowerCase().includes(term)));
-    list = list.slice().sort(sort === "best" ? (a, b) => (b.index || 0) - (a.index || 0) : sort === "views" ? (a, b) => (b.m?.views || 0) - (a.m?.views || 0) : (a, b) => b.date.localeCompare(a.date));
-    const out = []; let month = "";
-    for (const r of list){
-      if (sort === "new" && r.date.slice(0, 7) !== month){ month = r.date.slice(0, 7);
-        out.push(h("tr",{class:"cl-mrow"}, h("td",{colspan:"8"}, parse(month + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})))); }
-      const [tone, label] = verdict(r);
-      out.push(h("tr",{class:"cl-tr " + tone, tabindex:"0", onclick:() => openPerf(r.c.id), onkeydown:ev => { if (ev.key === "Enter") openPerf(r.c.id); }},
-        h("td",{class:"cl-d"}, fmtShort(r.date)),
-        h("td",{class:"cl-p"}, h("span",{class:"cl-pt"}, icon(PLATFORMS[r.p].icon, 13), h("span",{}, r.c.title)), h("span",{class:"cl-sub"}, [r.c.format, r.c.pillar].filter(Boolean).join(" · "))),
-        num(r, "views"), num(r, "likes"), num(r, "comments"), num(r, "shares"), r.p === "Instagram" ? num(r, "saves") : h("td",{class:"num muted"},"n/a"),
-        h("td",{class:"cl-res", title:explainIndex(r)}, h("span",{class:"res " + tone}, label), r.index ? h("small",{}, `${r.index.toFixed(1)}× usual`) : null)));
-    }
-    body.replaceChildren(...(out.length ? out : [h("tr",{}, h("td",{colspan:"8", class:"empty"},"Nothing matches."))]));
-    count.textContent = `${list.length} posts`;
-  };
-  q.addEventListener("input", () => { S.clQuery = q.value; draw(); });
-  const sortSel = select("cl-sort", LOG_SORTS, S.clSort || "new"); sortSel.setAttribute("aria-label","Sort");
-  sortSel.onchange = () => { S.clSort = sortSel.value; draw(); };
-  const winBtn = h("button",{class:"fchip cl-wf", type:"button", "aria-pressed":String(!!S.clWinners), onclick:() => { S.clWinners = !S.clWinners; winBtn.setAttribute("aria-pressed", String(S.clWinners)); draw(); }}, "Winners only");
-  draw();
-  return h("section",{class:"card cl"},
-    h("div",{class:"card-h"}, h("h3",{},"All posts"), count),
-    h("div",{class:"cl-tools"}, q, sortSel, winBtn),
-    h("div",{class:"tbl-scroll"}, h("table",{class:"cl-tbl"},
-      h("thead",{}, h("tr",{}, ...["Date","Post","Views","Likes","Comments","Shares","Saves","Result"].map((x, i) => h("th",{class:i > 1 && i < 7 ? "num" : null}, x)))), body)),
-    h("p",{class:"cl-what small"},"Result compares each post with a usual post from the 30 days before it (likes, plus comments counted twice, shares and saves three times). Winner = 1.5× usual or more. Hover a result for the math; click a post to see or edit its numbers."));
-}
-
+export const verdict = r => r.winner ? ["win", "Winner"] : r.index != null ? ["", `${r.index.toFixed(1)}×`] : ["", "—"];
 /* ---------- the page ---------- */
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-function breakdown(title, rows, keyFn, note){
-  const g = new Map();
-  for (const r of rows){ const k = keyFn(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
-  const list = [...g].map(([k, rs]) => ({k, n:rs.length, wins:rs.filter(r => r.winner).length, idx:median(rs.map(r => r.index).filter(x => x != null))}))
-    .sort((a, b) => pct(b.wins, b.n) - pct(a.wins, a.n) || b.n - a.n);
-  const top = Math.max(1, ...list.map(x => pct(x.wins, x.n)));
-  return h("section",{class:"card fn-break"}, h("div",{class:"card-h"}, h("h3",{}, title), note ? h("span",{class:"small muted"}, note) : null),
-    list.length ? h("div",{class:"fn-bars"}, ...list.map(x => h("div",{class:"fn-bar"},
-      h("span",{class:"fn-k"}, x.k), h("span",{class:"fn-track"}, h("i",{style:`width:${pct(x.wins, x.n) / top * 100}%`})),
-      h("span",{class:"fn-v"}, h("b",{}, `${pct(x.wins, x.n)}%`), ` won · ${x.n} post${x.n === 1 ? "" : "s"}`))))
-      : h("div",{class:"empty"},"Tag posts with this to see what wins."));
-}
 const PERIODS = [["30","30 days"],["90","90 days"],["year","This year"],["all","All"]];
 // "more than usual": how a post's engagement compares with the middle post of its platform's last 30 days
 const times = r => r.index ? `${r.index.toFixed(1)}×` : "—";
-// plain-language takeaways: the strongest and weakest tag in each group, only when there's enough to go on
-function takeaways(scored){
-  const base = pct(scored.filter(r => r.winner).length, scored.length), out = [];
-  const best = (keyFn, min = 3) => { const g = new Map(); for (const r of scored){ const k = keyFn(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
-    return [...g].filter(([, rs]) => rs.length >= min).map(([k, rs]) => ({k, n:rs.length, w:rs.filter(r => r.winner).length, rate:pct(rs.filter(r => r.winner).length, rs.length)}))
-      .sort((a, b) => b.rate - a.rate || b.n - a.n); };
-  const card = (kind, head, big, why) => ({kind, head, big, why});
-  const combo = best(r => r.c.pillar && r.c.format ? `${r.c.pillar} · ${r.c.format}` : null);
-  if (combo[0] && combo[0].rate > base) out.push(card("do", "Post more of", combo[0].k, `${combo[0].w} of ${combo[0].n} were winners (${combo[0].rate}%), against ${base}% for everything.`));
-  const pil = best(r => r.c.pillar), weak = pil[pil.length - 1];
-  if (weak && pil.length > 1 && weak.rate < base) out.push(card("dont", "Rethink or post less", weak.k, `Only ${weak.w} of ${weak.n} won (${weak.rate}%).`));
-  const hook = best(r => r.c.hook);
-  if (hook[0] && hook[0].rate > base) out.push(card("do", "Hook that works", hook[0].k, `${hook[0].rate}% of posts that opened this way won.`));
-  const cta = best(r => r.c.cta);
-  if (cta[0] && cta[0].rate > base) out.push(card("do", "Call to action that works", cta[0].k, `${cta[0].rate}% of posts that asked for this won.`));
-  const day = best(r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"}), 4);
-  if (day[0] && day[0].rate > base) out.push(card("when", "Best day to post", day[0].k, `${day[0].rate}% of ${day[0].k} posts won.`));
-  const fans = new Map(); for (const r of scored) for (const u of r.m?.commenters || []) fans.set(u, (fans.get(u) || 0) + 1);
-  const top = [...fans].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  if (top.length) out.push(card("fans", "Biggest fans", top.map(([u]) => "@" + u).join(", "), "They comment the most. Thank them, tag them, feature them."));
-  return out;
-}
-
 // period and platform filters shared by both tabs
 function filterBar(rows){
   const plat = S.fnPlat, period = S.fnPeriod;
@@ -264,48 +179,116 @@ function monthBars(title, sub, rows, valueOf){
 }
 
 // Performance: how our posts are doing, for anyone on the team
+// "What wins": one line per tag group with the tag that wins most often, and the pillar to avoid
+function whatWins(scored){
+  const base = pct(scored.filter(r => r.winner).length, scored.length);
+  const rank = keyFn => { const g = new Map(); for (const r of scored){ const k = keyFn(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    return [...g].filter(([, rs]) => rs.length >= 3).map(([k, rs]) => ({k, n:rs.length, w:rs.filter(r => r.winner).length})).map(x => ({...x, rate:pct(x.w, x.n)}))
+      .sort((a, b) => b.rate - a.rate || b.n - a.n); };
+  const lines = [["Pillar", r => r.c.pillar], ["Format", r => r.c.format], ["Hook", r => r.c.hook], ["Call to action", r => r.c.cta],
+    ["Day", r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"})]].map(([label, fn]) => { const g = rank(fn); return g[0] && g[0].rate > base ? [label, g[0]] : null; }).filter(Boolean);
+  const pil = rank(r => r.c.pillar), weak = pil.length > 1 ? pil[pil.length - 1] : null;
+  if (weak && weak.rate < base) lines.push(["Post less", weak]);
+  return {base, lines};
+}
+
+// Dashboard: one screen for the meeting and for whoever posts: the summary, your to-do, the winners and what wins
 export function viewFunnel(){
-  const {rows, scored} = filtered(), due = needsNumbers(!isAdmin());
-  const views = scored.reduce((t, r) => t + (r.m?.views || 0), 0), eng = scored.reduce((t, r) => t + engaged(r.m), 0);
-  const fol = rows.filter(r => r.p === "Instagram" && r.m?.followers).sort((a, b) => a.date.localeCompare(b.date));
-  const folNow = fol.length ? fol[fol.length - 1].m.followers : null, folGain = fol.length > 1 ? folNow - fol[0].m.followers : null;
-  const tile = (label, value, sub) => h("div",{class:"pv-kpi"}, h("span",{}, label), h("b",{}, value), h("small",{}, sub));
-  const best = [...new Map(scored.filter(r => r.index).sort((a, b) => b.index - a.index).map(r => [r.c.id, r])).values()].slice(0, 5);
-  const tips = takeaways(scored).slice(0, 3);
+  const {rows, scored} = filtered(), mine = needsNumbers(true), all = isAdmin() ? needsNumbers(false) : mine;
+  const winners = [...new Map(scored.filter(r => r.winner).sort((a, b) => (b.index || 0) - (a.index || 0)).map(r => [r.c.id, r])).values()];
+  const {base, lines} = whatWins(scored);
+  const issue = nextIssue(), picked = issue ? pickedIn(issue) : [];
+  const recent = scored.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  const fanCount = new Map(); for (const r of scored) for (const u of r.m?.commenters || []) fanCount.set(u, (fanCount.get(u) || 0) + 1);
+  const fans = [...fanCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const toSheet = () => { S.anTab = "sheet"; renderMain(); };
   return [
     filterBar(rows),
-    h("div",{class:"pv-kpis"},
-      tile("Posts", rows.length, `${scored.length} with numbers`),
-      tile("Views", big(views), "how many times people saw them"),
-      tile("Engagement", big(eng), "likes, comments, shares and saves"),
-      tile("Instagram followers", folNow ? folNow.toLocaleString("en-US") : "—", folGain != null ? `${folGain >= 0 ? "+" : ""}${folGain.toLocaleString("en-US")} in this period` : "from the latest post")),
-    h("div",{class:"pv-two"},
-      monthBars("Views by month", "All posts that month", scored, r => r.m?.views || 0),
-      monthBars("Engagement by month", "Likes + comments + shares + saves", scored, r => engaged(r.m))),
-    h("div",{class:"pv-two"},
-      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Best posts"), h("span",{class:"small muted"},"Most engagement compared with a usual post")),
-        h("div",{class:"list"}, ...(best.length ? best.map((r, i) => h("button",{class:"item pv-best", type:"button", onclick:() => openPerf(r.c.id), title:explainIndex(r)},
-          h("span",{class:"pv-rank"}, i + 1),
-          h("div",{class:"item-b"}, h("div",{class:"t"}, r.c.title), h("div",{class:"meta"}, `${r.p} · ${fmtShort(r.date)} · ${(r.m?.views || 0).toLocaleString("en-US")} views · ${engaged(r.m)} engagements`)),
-          h("div",{class:"when"}, h("span",{class:"res win"}, `${r.index.toFixed(1)}× usual`)))) : [h("div",{class:"empty"},"Posts with numbers show up here.")]))),
-      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"What's working"), h("span",{class:"small muted"},"Worked out from the posts below")),
-        tips.length ? h("div",{class:"tip-list"}, ...tips.map(t => h("div",{class:"tip t-" + t.kind},
-          h("span",{class:"tip-h"}, t.head), h("b",{}, t.big), h("p",{}, t.why))))
-          : h("div",{class:"empty"},"Tag posts (pillar, hook, call to action) when you add their numbers; patterns show up after about six posts."))),
-    due.length ? h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{}, `${due.length} post${due.length === 1 ? " needs" : "s need"} numbers`), h("span",{class:"small muted"},"Check a post the day after, then a week after")),
-      h("div",{class:"list"}, ...due.map(d => h("button",{class:"item", type:"button", onclick:() => openPerf(d.c.id)},
-        h("span",{class:"pf", style:`--c:${BRANDS[d.c.brand].c}`}, icon(PLATFORMS[d.p].icon, 16)),
-        h("div",{class:"item-b"}, h("div",{class:"t"}, d.c.title), h("div",{class:"meta"}, `${d.p} · up ${fmtShort(d.c.publishDate)} · ${ownersFor(d.c).map(nameOf).join(", ")}`)),
-        h("div",{class:"when"}, h("span",{class:"pill " + (d.step === "7" ? "bad" : "warn")}, d.step === "7" ? "Add the week's numbers" : "Add the first day's views")))))) : null,
-    contentLog(scored),
-    scored.length ? h("details",{class:"card fold fn-detail"}, h("summary",{},"More detail: what wins by pillar, format, hook and day"),
-      h("div",{class:"fn-detail-b"},
-        h("div",{class:"fn-grid"},
-          breakdown("Content pillar", scored, r => r.c.pillar), breakdown("Format", scored, r => r.c.format),
-          breakdown("Hook", scored, r => r.c.hook), breakdown("Call to action", scored, r => r.c.cta),
-          breakdown("Weekday", scored, r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"})), S.fnPlat === "all" ? breakdown("Platform", scored, r => r.p) : null, commentersCard(scored)),
-        crossTable(crossPosts(scored)))) : null
+    h("div",{class:"db-sum"}, h("b",{}, rows.length), " posts · ", h("b",{}, winners.length), ` winner${winners.length === 1 ? "" : "s"} · `, h("b",{}, `${base}%`), " win rate",
+      h("span",{class:"db-def"}, "Winner = 1.5× the engagement of a usual post or more")),
+    all.length ? h("button",{class:"db-todo", type:"button", onclick:toSheet},
+      h("b",{}, mine.length ? `You have ${mine.length} post${mine.length === 1 ? "" : "s"} to add numbers to` : `${all.length} post${all.length === 1 ? " needs" : "s need"} numbers`),
+      h("span",{}, (mine.length ? mine : all).slice(0, 3).map(d => d.c.title.slice(0, 32)).join(" · ")), h("span",{class:"db-go"},"Open the sheet →")) : null,
+    h("div",{class:"db-grid"},
+      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Winners"), winners.length > 5 ? h("button",{class:"link", type:"button", onclick:() => { S.clWinners = true; toSheet(); }}, `See all ${winners.length}`) : null),
+        winners.length ? h("ol",{class:"db-win"}, ...winners.slice(0, 5).map(r => h("li",{},
+          h("button",{class:"db-wt", type:"button", onclick:() => openPerf(r.c.id), title:explainIndex(r)}, h("span",{class:"db-t"}, r.c.title),
+            h("span",{class:"db-m"}, `${r.p} · ${fmtShort(r.date)} · ${(r.m?.views || 0).toLocaleString("en-US")} views`)),
+          h("b",{class:"db-x", title:explainIndex(r)}, `${r.index.toFixed(1)}×`),
+          issue && canPick(issue) ? (picked.includes(r.c.id) ? h("button",{class:"link db-nl on", type:"button", title:"In the next newsletter (click to take out)", onclick:() => pickFor(issue, r.c.id, false)},"✓ NL")
+            : h("button",{class:"link db-nl", type:"button", title:`Add to the ${fmtShort(issue.publishDate)} newsletter`, onclick:() => pickFor(issue, r.c.id, true)},"+ NL")) : null)))
+          : h("div",{class:"empty"},"No winners in this period yet.")),
+      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"What wins"), h("span",{class:"small muted"},"share of posts that won")),
+        lines.length ? h("table",{class:"db-ww"}, h("tbody",{}, ...lines.map(([label, x]) => h("tr",{class:label === "Post less" ? "less" : null},
+          h("th",{}, label), h("td",{}, x.k), h("td",{class:"num"}, `${x.rate}%`, h("small",{}, ` ${x.w} of ${x.n}`))))))
+          : h("div",{class:"empty"},"Tag posts (pillar, hook, call to action) in the sheet; patterns show up after about six posts."),
+        lines.length ? h("p",{class:"db-foot"}, `Everything together: ${base}% of posts won.`) : null,
+        fans.length ? h("p",{class:"db-foot"}, h("b",{},"Comments most: "), fans.map(([u, n]) => `@${u} (${n})`).join(", ")) : null)),
+    h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Latest posts"), h("button",{class:"link", type:"button", onclick:toSheet},"Open the full sheet →")),
+      recent.length ? h("div",{class:"tbl-scroll"}, h("table",{class:"db-tbl"},
+        h("thead",{}, h("tr",{}, ...["Date","Post","Views","Likes","Comments","Shares","Saves",""].map((x, i) => h("th",{class:i > 1 && i < 7 ? "num" : null}, x)))),
+        h("tbody",{}, ...recent.map(r => { const [tone, label] = verdict(r);
+          return h("tr",{onclick:() => openPerf(r.c.id)}, h("td",{class:"muted"}, fmtShort(r.date)), h("td",{class:"db-t1"}, r.c.title),
+            ...["views","likes","comments","shares","saves"].map(k => h("td",{class:"num"}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US"))),
+            h("td",{class:"db-res " + tone, title:explainIndex(r)}, label)); }))))
+        : h("div",{class:"empty"},"Posts with numbers show up here."))
   ];
+}
+
+/* ---------- Sheet: the raw tracker, editable in place ---------- */
+// every post on every tracked platform, one line each, all the spreadsheet's columns; owners and admins type straight in
+const SHEET_NUMS = [["views24","Views 24h"],["views","Views 7d"],["followers","Followers"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"],["clicks","Clicks"]];
+setHoldRender(() => S.view === "analytics" && !!document.activeElement?.closest?.(".sheet"));
+export function viewSheet(){
+  const {rows} = filtered(), cfg = funnelCfg();
+  const term = (S.clQuery || "").toLowerCase();
+  const list = rows.filter(r => (!S.clWinners || r.winner) && (!term || [r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.format, r.p].join(" ").toLowerCase().includes(term)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const canEdit = c => isAdmin() || ownersFor(c).includes(S.meId);
+  const save = async (r, patch) => { try{ await db.collection("content").doc(r.c.id).update({...patch, updatedAt:new Date().toISOString()}); }catch(e){ toast(dbErr(e)); } };
+  const numCell = (r, k) => {
+    const v = r.m?.[k];
+    if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na"},"");
+    if (!canEdit(r.c)) return h("td",{class:"num"}, v == null ? "" : v.toLocaleString("en-US"));
+    const i = h("input",{class:"sh-in", inputmode:"numeric", "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : String(v);
+    i.onchange = () => { const t = i.value.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; }
+      save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}); };
+    return h("td",{class:"num ed"}, i);
+  };
+  const tagCell = (r, key, opts) => {
+    if (!canEdit(r.c)) return h("td",{}, r.c[key] || "");
+    const sel = select(null, [["",""], ...opts.map(x => [x, x])], r.c[key] || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${key} for ${r.c.title}`);
+    sel.onchange = () => save(r, {[key]:sel.value});
+    return h("td",{class:"ed"}, sel);
+  };
+  const q = input("sh-q", S.clQuery || "", {placeholder:"Search…", "aria-label":"Search the sheet"});
+  q.onchange = () => { S.clQuery = q.value; renderMain(); };
+  const winBtn = h("button",{class:"fchip cl-wf", type:"button", "aria-pressed":String(!!S.clWinners), onclick:() => { S.clWinners = !S.clWinners; renderMain(); }}, "Winners only");
+  const cols = ["Date","Channel","Format","Post","Pillar","Hook","Call to action", ...SHEET_NUMS.map(([, l]) => l), "×","Winner","Link"];
+  const table = h("table",{class:"sh-tbl"},
+    h("thead",{}, h("tr",{}, ...cols.map((c, i) => h("th",{class:(i >= 7 && i < 7 + SHEET_NUMS.length) || c === "×" ? "num" : null}, c)))),
+    h("tbody",{}, ...list.map(r => { const [tone] = verdict(r), link = safeUrl(r.c.postUrls?.[r.p]);
+      return h("tr",{class:tone === "win" ? "win" : null},
+        h("td",{class:"sh-date"}, r.date), h("td",{}, r.p), h("td",{}, r.c.format || ""),
+        h("td",{class:"sh-post"}, h("button",{class:"link", type:"button", onclick:() => openPerf(r.c.id)}, r.c.title)),
+        tagCell(r, "pillar", cfg.pillars), tagCell(r, "hook", cfg.hooks), tagCell(r, "cta", cfg.ctas),
+        ...SHEET_NUMS.map(([k]) => numCell(r, k)),
+        h("td",{class:"num", title:explainIndex(r)}, r.index ? r.index.toFixed(2) : ""), h("td",{class:"sh-win"}, r.winner ? "WINNER" : ""),
+        h("td",{}, link ? h("a",{href:link, target:"_blank", rel:"noopener"},"Open ↗") : "")); })));
+  const box = h("section",{class:"card sheet"},
+    h("div",{class:"sh-tools"}, q, winBtn, h("span",{class:"small muted"}, `${list.length} rows · type in the white cells; it saves when you leave the cell`)),
+    h("div",{class:"sh-scroll"}, table));
+  // when the cursor leaves the sheet, catch up on any updates that arrived while typing
+  box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
+  return [filterBar(rows), box];
+}
+
+// posts' views and engagement per month (shown on the Monthly tab, above the account totals)
+export function postMonthCharts(){
+  const {scored} = filtered();
+  return h("div",{class:"pv-two"},
+    monthBars("Post views by month", "All posts that month", scored, r => r.m?.views || 0),
+    monthBars("Post engagement by month", "Likes + comments + shares + saves", scored, r => engaged(r.m)));
 }
 
 // Newsletter picks: the winners since the last issue, ready to choose from at the Wednesday meeting
@@ -337,16 +320,6 @@ export function viewNewsletterPicks(){
       !issue ? h("p",{class:"small muted nl-foot"},"Add the next newsletter (Platform: Newsletter) to the calendar and you can add winners to it from here.") : null)
   ];
 }
-function crossTable(both){
-  if (!both.length) return null;
-  const cell = r => h("td",{class:"mono"}, times(r), r.winner ? " ✓" : "");
-  return h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Instagram and LinkedIn, side by side"), h("span",{class:"small muted"}, `${both.length} posts on both · × usual engagement`)),
-    h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
-      h("thead",{}, h("tr",{}, h("th",{},"Post"), h("th",{},"Instagram"), h("th",{},"LinkedIn"), h("th",{},"Verdict"))),
-      h("tbody",{}, ...both.map(x => h("tr",{}, h("td",{}, h("button",{class:"link", type:"button", onclick:() => openPerf(x.c.id)}, x.c.title.slice(0, 50))), cell(x.Instagram), cell(x.LinkedIn),
-        h("td",{}, x.Instagram.winner && x.LinkedIn.winner ? "⭐ Won on both" : x.Instagram.winner ? "Instagram only" : x.LinkedIn.winner ? "LinkedIn only" : "—")))))));
-}
-
 // the content log as a spreadsheet file, same columns as the old tracker (opens in Excel or Google Sheets)
 function downloadCsv(rows){
   const cols = ["Post date","Channel","Format","Title or hook","Founder featured","Content pillar","Hook","Call to action","Link","Views (24 hrs)","Views (7 days)","Followers",

@@ -6,7 +6,7 @@ import { S, db, h, icon, avatar, isAdmin, renderMain, setView, setNavHook, onRen
 import "./js/home.js";
 import "./js/calendar.js";
 import "./js/requests.js";
-import "./js/analytics.js";
+import { anTab } from "./js/analytics.js";
 import "./js/team.js";
 import "./js/drive.js";
 import "./js/sops.js";
@@ -25,7 +25,7 @@ const NAV = [
   ["home","Home"],
   ["calendar","Calendar", () => [["cal","Calendar", () => true, () => {}], ["up","Coming up", () => false, () => scrollTo("upcoming")]]],
   ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
-  ["analytics","Analytics", () => [["performance","Performance"],["picks","Newsletter picks"],["monthly","Monthly account totals"]].map(([k, l]) => [k, l, () => (["picks","monthly"].includes(S.anTab) ? S.anTab : "performance") === k, () => { S.anTab = k; }])],
+  ["analytics","Analytics", () => [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
   ["drive","Drive"],
   ["sops","SOPs", () => S.sops.filter(s => !s.hidden).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || (a.order ?? 9) - (b.order ?? 9))

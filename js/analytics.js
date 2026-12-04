@@ -1,6 +1,6 @@
 // Analytics: the content funnel (js/funnel.js) and the monthly Instagram account totals, entered by hand once a month.
 import { S, db, h, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
-import { viewFunnel, viewNewsletterPicks } from "./funnel.js";
+import { viewFunnel, viewSheet, viewNewsletterPicks, postMonthCharts } from "./funnel.js";
 
 export const METRICS = [
   ["igNewFollowers","New followers","Insights → Followers → follows minus unfollows for the month"],
@@ -61,15 +61,18 @@ export function lineChart(rows, key, size){
   return wrap;
 }
 
-// three tabs: post performance (everyone), newsletter picks (the Wednesday decision), and monthly account totals
+// four tabs: a one-screen dashboard, the raw sheet (edit in place), newsletter picks, and monthly totals
+const AN_TABS = [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]];
+export const anTab = () => AN_TABS.some(([k]) => k === S.anTab) ? S.anTab : "dashboard";
 function viewAnalytics(){
-  const tab = ["picks","monthly"].includes(S.anTab) ? S.anTab : "performance";
-  const tabs = h("div",{class:"tabs"}, ...[["performance","Performance"],["picks","Newsletter picks"],["monthly","Monthly account totals"]].map(([k, l]) =>
+  const tab = anTab();
+  const tabs = h("div",{class:"tabs"}, ...AN_TABS.map(([k, l]) =>
     h("button",{class:"tab", type:"button", "aria-selected":String(k === tab), onclick:() => { S.anTab = k; renderMain(); }}, l)));
-  const head = h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"How our Instagram and LinkedIn posts are doing, and which ones to build on.")));
-  if (tab === "performance") return [head, tabs, ...viewFunnel()];
+  const head = h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"How our Instagram and LinkedIn posts are doing, which ones won, and what to do more of.")));
+  if (tab === "dashboard") return [head, tabs, ...viewFunnel()];
+  if (tab === "sheet") return [head, tabs, ...viewSheet()];
   if (tab === "picks") return [head, tabs, ...viewNewsletterPicks()];
-  return [tabs, ...viewMonthly()];
+  return [head, tabs, postMonthCharts(), ...viewMonthly()];
 }
 function viewMonthly(){
   const rows = kpiRows();

@@ -273,9 +273,14 @@ const VIEWS = {};
 export const registerView = (name, fn) => { VIEWS[name] = fn; };
 const after = [];
 export const onRender = fn => after.push(fn);
+// a view can hold re-renders while someone is typing in it (the Sheet tab), so live updates don't steal the cursor
+let holdRender = () => false, heldRender = false;
+export const setHoldRender = fn => { holdRender = fn; };
+export function releaseRender(){ if (heldRender){ heldRender = false; renderMain(); } }
 export function renderMain(){
   const main = document.getElementById("main");
   if (!main) return;
+  if (holdRender()){ heldRender = true; return; }
   const fn = VIEWS[S.view] || VIEWS.home;
   if (!fn) return;
   main.replaceChildren(...fn().filter(Boolean));
