@@ -784,6 +784,7 @@ a.mt-link:hover{border-color:var(--accent)}
 .sh-month td{background:var(--sunken); padding:8px 16px}
 .sh-month b{font-size:13.5px; margin-right:10px} .sh-month span{font-size:12px; color:var(--muted)}
 .sh-tbl tr.win td{background:color-mix(in srgb, var(--ok) 6%, var(--surface))}
+.sh-row{cursor:pointer} .sh-row:hover td:not(.ed){background:var(--sunken)}
 .sh-date{white-space:nowrap; color:var(--muted); font-variant-numeric:tabular-nums}
 .sh-post{min-width:260px; max-width:440px}
 .sh-title{all:unset; cursor:pointer; display:flex; gap:6px; align-items:flex-start; font-weight:700; line-height:1.35}

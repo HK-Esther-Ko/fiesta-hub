@@ -174,7 +174,7 @@ export function openItem(id, day){
   const c = normItem(raw || {brand:"FIESTA", platform:"Instagram", format:"Carousel", status:"todo", publishDate:day || ""});
   if (!isAdmin() && ownersFor(c).includes(S.meId)){ openOwnItem(id, c); return; }
   if (!isAdmin()){
-    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), postPreview(c, true), perfSection(c), prepSection(c), discussion(c)]);
+    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), postPreview(c, false), perfSection(c), prepSection(c), discussion(c)]);
     updateThreads(); return;
   }
   const f = {
@@ -196,7 +196,7 @@ export function openItem(id, day){
   f.title.addEventListener("input", paintOwner); paintOwner();
   const msg = h("div",{class:"cmp-status"});
   openDrawer(id ? "Edit post" : `New post · ${fmt(c.publishDate)}`, [
-    id ? liveBtns(c) : null, id ? postPreview(c, true) : null,
+    id ? liveBtns(c) : null, id ? postPreview(c, false) : null,
     h("div",{class:"field full"}, h("span",{class:"lbl"},"Progress"), seg),
     h("div",{class:"fields"},
       field("Title", f.title, true), field("Brand", f.brand), id ? field("Date", f.publishDate) : null,
@@ -230,7 +230,7 @@ function openOwnItem(id, c){
   const msg = h("div",{class:"cmp-status"});
   openDrawer(c.title, [
     h("div",{class:"row"}, brandChip(c.brand), h("span",{class:"pill"},"Your post")),
-    id ? liveBtns(c) : null, id ? postPreview(c, true) : null,
+    id ? liveBtns(c) : null, id ? postPreview(c, false) : null,
     h("div",{class:"field full"}, h("span",{class:"lbl"},"Progress"), seg),
     h("dl",{class:"facts"},
       h("div",{}, h("dt",{},"Date"), h("dd",{}, c.publishDate ? [fmt(c.publishDate), " ", datePill(c)] : "Not scheduled")),

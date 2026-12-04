@@ -317,7 +317,7 @@ export function viewSheet(){
       body.push(h("tr",{class:"sh-month"}, h("td",{colspan:String(head.length)}, h("b",{}, parse(month + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})),
         h("span",{}, `${inMonth.length} post${inMonth.length === 1 ? "" : "s"} · ${w} winner${w === 1 ? "" : "s"}`)))); }
     const link = safeUrl(r.c.postUrls?.[r.p]);
-    body.push(h("tr",{class:r.winner ? "win" : null},
+    body.push(h("tr",{class:"sh-row" + (r.winner ? " win" : ""), onclick:ev => { if (!ev.target.closest("input, select, a, button")) openPerf(r.c.id); }},
       h("td",{class:"sh-date"}, fmtShort(r.date)),
       h("td",{class:"sh-post"}, h("button",{class:"sh-title", type:"button", title:"Open the post's numbers", onclick:() => openPerf(r.c.id)}, icon(PLATFORMS[r.p].icon, 13), h("span",{}, r.c.title)),
         h("span",{class:"sh-sub"}, [r.c.format, r.c.pillar].filter(Boolean).join(" · "))),
