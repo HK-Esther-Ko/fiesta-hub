@@ -850,7 +850,7 @@ a.mt-link:hover{border-color:var(--accent)}
 .pf-head{display:flex; align-items:center; gap:8px; flex-wrap:wrap} .pf-head .pf-open{margin-left:auto}
 .live-btns{margin-bottom:-4px}
 /* the live post inside a drawer */
-.pp{border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--sunken)}
+.pp{flex:none; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--sunken)}
 .pp > summary{cursor:pointer; padding:10px 14px; font-weight:700; font-size:13.5px; background:var(--surface)}
 .pp[open] > summary{border-bottom:1px solid var(--line)}
 .pp-body{display:flex; flex-direction:column; align-items:center; gap:10px; padding:12px}
