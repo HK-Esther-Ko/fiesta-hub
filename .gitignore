@@ -5,3 +5,6 @@ brand/
 Thumbs.db
 desktop.ini
 *.xlsx
+*.txt
+*.docx
+*.pdf
