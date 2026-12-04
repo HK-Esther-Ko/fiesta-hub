@@ -751,6 +751,34 @@ a.mt-link:hover{border-color:var(--accent)}
 .fn-colbar{flex:1; width:100%; max-width:44px; display:flex; align-items:flex-end}
 .fn-colbar i{display:block; width:100%; border-radius:4px 4px 0 0; background:color-mix(in srgb, var(--accent) 35%, var(--surface))} .fn-colbar i.won{background:var(--accent)}
 .fn-col span{font-size:10.5px; color:var(--muted); white-space:nowrap}
+/* funnel page: three plain steps (newsletter picks, what's working, numbers to add) */
+.fn-bar-top{margin-bottom:-4px}
+.nl{padding-bottom:6px}
+.nl-head{display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding:18px 20px 12px}
+.nl-head h3{font-size:19px; margin:4px 0 2px} .nl-head p{margin:0; max-width:62ch}
+.lbl + h3{margin-top:2px}
+.nl-count{display:flex; flex-direction:column; align-items:center; min-width:88px; padding:10px 12px; border-radius:14px; background:color-mix(in srgb, var(--ok) 12%, var(--surface)); color:var(--ok)}
+.nl-count b{font-size:30px; font-weight:800; line-height:1} .nl-count span{font-size:12px; font-weight:700} .nl-count small{font-size:11px; color:var(--muted)}
+.nl-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(280px,100%),1fr)); gap:12px; padding:0 20px 14px}
+.nl-card{display:flex; flex-direction:column; gap:8px; padding:14px 16px; border:1px solid color-mix(in srgb, var(--ok) 35%, var(--line)); border-radius:14px; background:color-mix(in srgb, var(--ok) 5%, var(--surface))}
+.nl-card.in{border-color:var(--ok); box-shadow:inset 0 0 0 1px var(--ok)}
+.nl-top{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); flex-wrap:wrap} .nl-top .ic{color:var(--accent)}
+.nl-both{margin-left:auto; font-weight:700; color:var(--ink)}
+.nl-title{all:unset; cursor:pointer; font-weight:700; font-size:15px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
+.nl-title:hover{color:var(--accent)} .nl-title:focus-visible{outline:2px solid var(--accent)}
+.nl-big{display:flex; align-items:baseline; gap:8px} .nl-big b{font-size:28px; font-weight:800; color:var(--ok); line-height:1} .nl-big span{font-size:12.5px; color:var(--muted)}
+.nl-stats{display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12.5px; color:var(--muted)} .nl-stats b{color:var(--ink)}
+.nl-btn{align-self:flex-start; margin-top:auto} .nl-btn.in{color:var(--ok); border-color:var(--ok)}
+.nl-more{padding:0 0 4px} .nl-more summary{cursor:pointer; padding:0 20px 12px; font-weight:700; color:var(--accent); font-size:13px}
+.nl-foot{padding:0 20px 12px; margin:0}
+.tip-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(240px,100%),1fr)); gap:12px; padding:4px 18px 18px}
+.tip{display:flex; flex-direction:column; gap:4px; padding:14px 16px; border-radius:14px; background:var(--sunken)}
+.tip.t-do{background:color-mix(in srgb, var(--ok) 9%, var(--surface))} .tip.t-dont{background:color-mix(in srgb, var(--bad) 8%, var(--surface))}
+.tip.t-when{background:var(--accent-soft)} .tip.t-fans{background:color-mix(in srgb, var(--foundhers) 10%, var(--surface))}
+.tip-h{font-size:12px; font-weight:700; color:var(--muted)} .tip b{font-size:17px; line-height:1.3} .tip p{margin:0; font-size:13px; color:var(--muted)}
+.fn-detail-b{display:flex; flex-direction:column; gap:16px; padding:14px 18px 18px; background:var(--bg)}
+@media (max-width:640px){ .nl-head{flex-direction:column} .nl-count{flex-direction:row; gap:8px; align-self:stretch; justify-content:center} }
+
 /* content log: one readable row per post */
 .cl-tools{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:0 18px 10px}
 .cl-tools input{flex:1; min-width:200px; max-width:360px}

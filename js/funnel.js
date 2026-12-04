@@ -109,7 +109,7 @@ export function perfSection(c){
     h("div",{class:"d-sec spread"}, h("h3",{},"Performance"), h("button",{class:"link", type:"button", onclick:() => openPerf(c.id)}, rows.some(r => r.m) ? "Edit numbers" : "+ Add numbers")),
     h("div",{class:"pf-sum"}, ...rows.map(r => h("div",{class:"pf-line"}, icon(PLATFORMS[r.p].icon, 14), h("b",{}, r.p),
       r.score == null ? h("span",{class:"muted small"}, r.m?.views24 != null ? `${r.m.views24} views at 24 h · 7-day numbers not in yet` : "No numbers yet")
-        : [h("span",{class:"small"}, `${(r.score * 100).toFixed(1)} score · ${r.index ? r.index.toFixed(1) + "× typical" : "first of its kind"}`), r.winner ? h("span",{class:"pill ok"},"Winner") : null]))));
+        : [h("span",{class:"small"}, `${r.index ? r.index.toFixed(1) + "× the engagement of a usual post" : "first post of its kind"}`), r.winner ? h("span",{class:"pill ok"},"Winner") : null]))));
 }
 
 /* ---------- winners → newsletter ---------- */
@@ -132,32 +132,7 @@ function crossPosts(rows){
   for (const r of rows) if (r.score != null){ if (!by.has(r.c.id)) by.set(r.c.id, {c:r.c, date:r.date}); by.get(r.c.id)[r.p] = r; }
   return [...by.values()].filter(x => TRACKED.every(p => x[p]));
 }
-// what the numbers say, in plain sentences, recomputed every time the data changes
-function autoInsights(scored){
-  const out = [], cfg = funnelCfg();
-  if (scored.length < 6) return ["Add 7-day numbers to at least six posts and the hub will start spotting patterns."];
-  const groups = keyFn => { const g = new Map(); for (const r of scored){ const k = keyFn(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
-    return [...g].filter(([, rs]) => rs.length >= 3).map(([k, rs]) => ({k, n:rs.length, rate:pct(rs.filter(r => r.winner).length, rs.length)})).sort((a, b) => b.rate - a.rate); };
-  const base = pct(scored.filter(r => r.winner).length, scored.length);
-  for (const [label, fn] of [["pillar", r => r.c.pillar], ["format", r => r.c.format], ["hook", r => r.c.hook], ["call to action", r => r.c.cta],
-    ["day", r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"}) + "s"]]){
-    const g = groups(fn); if (g.length < 2) continue;
-    const best = g[0], worst = g[g.length - 1];
-    if (best.rate >= base + 10) out.push(`**${best.k}** is the strongest ${label}: ${best.rate}% of ${best.n} posts won, against ${base}% overall.`);
-    if (worst.rate <= base - 10 && worst.k !== best.k) out.push(`**${worst.k}** rarely wins (${worst.rate}% of ${worst.n}). Rethink it or post it less.`);
-  }
-  const both = crossPosts(scored);
-  if (both.length >= 3){
-    const ig = both.filter(x => x.Instagram.winner).length, li = both.filter(x => x.LinkedIn.winner).length, two = both.filter(x => x.Instagram.winner && x.LinkedIn.winner).length;
-    out.push(`Of ${both.length} posts on both platforms, ${ig} won on Instagram, ${li} on LinkedIn and **${two} on both** (the surest newsletter picks).`);
-  }
-  const reels = scored.filter(r => r.c.format === "Reel" && r.m?.views);
-  if (reels.length >= 4) out.push(`A typical reel reaches **${Math.round(median(reels.map(r => r.m.views))).toLocaleString("en-US")} views** in its first week.`);
-  return out.length ? out.slice(0, 6) : [`No single pillar, format or day stands out yet: ${base}% of posts beat ${cfg.winnerBar}× typical.`];
-}
-const rich = s => s.split("**").map((part, i) => i % 2 ? h("b",{}, part) : part);
-
-// score per week as bars (winners in full color), so the trend reads at a glance
+// engagement per week as bars (weeks with a winner in full color), so the trend reads at a glance
 function weeklyChart(scored){
   const wk = d => { const x = parse(d); return ymd(addDays(x, -((x.getDay() + 6) % 7))); };
   const g = new Map(); for (const r of scored){ const k = wk(r.date); if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
@@ -182,7 +157,7 @@ function commentersCard(scored){
 
 /* ---------- content log: the tracker, made readable ---------- */
 // every post with numbers, grouped by month; numbers as bars, the score as a colour, winners tinted green (as in the sheet)
-const LOG_SORTS = [["new","Newest"],["score","Best score"],["views","Most views"]];
+const LOG_SORTS = [["new","Newest"],["score","Most engagement"],["views","Most views"]];
 function contentLog(scored){
   const box = h("section",{class:"card cl"});
   const q = input("cl-q", S.clQuery || "", {placeholder:"Search titles, founders, tags…", "aria-label":"Search the content log"});
@@ -203,7 +178,7 @@ function contentLog(scored){
         h("div",{class:"cl-nums"}, ...[["views","Views"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"]].filter(([k]) => k !== "saves" || r.p === "Instagram").map(([k, l]) =>
           h("div",{class:"cl-num"}, h("span",{class:"cl-l"}, l), h("b",{}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US")),
             h("i",{class:"cl-bar"}, h("i",{style:`width:${(r.m?.[k] || 0) / max[k] * 100}%`}))))),
-        h("div",{class:"cl-score"}, h("b",{}, r.index ? r.index.toFixed(1) + "×" : "—"), h("span",{}, "vs typical"),
+        h("div",{class:"cl-score"}, h("b",{}, r.index ? r.index.toFixed(1) + "×" : "—"), h("span",{}, "usual engagement"),
           r.winner ? h("span",{class:"pill ok"}, "Winner") : null));
     };
     // newest-first lists are grouped by month, with a one-line summary of each
@@ -211,7 +186,7 @@ function contentLog(scored){
     if (sort === "new") for (const r of list){ const k = r.date.slice(0, 7); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
     body.replaceChildren(...(!list.length ? [h("div",{class:"empty"},"Nothing matches.")] : sort !== "new" ? list.map(row)
       : [...groups].flatMap(([k, rs]) => [h("div",{class:"cl-month"}, h("b",{}, parse(k + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})),
-          h("span",{}, `${rs.length} posts · ${rs.filter(r => r.winner).length} winners · typical score ${(median(rs.map(r => r.score)) * 100).toFixed(1)}`)), ...rs.map(row)])));
+          h("span",{}, `${rs.length} post${rs.length === 1 ? "" : "s"} · ${rs.filter(r => r.winner).length} winner${rs.filter(r => r.winner).length === 1 ? "" : "s"}`)), ...rs.map(row)])));
     count.textContent = `${list.length} of ${scored.length}`;
   };
   const body = h("div",{class:"cl-body"}), count = h("span",{class:"small muted"});
@@ -219,9 +194,9 @@ function contentLog(scored){
   const sortSeg = h("div",{class:"seg"}, ...LOG_SORTS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String((S.clSort || "new") === k), onclick:ev => {
     S.clSort = k; sortSeg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget))); draw(); }}, l)));
   const winBtn = h("button",{class:"fchip cl-wf", type:"button", "aria-pressed":String(!!S.clWinners), onclick:() => { S.clWinners = !S.clWinners; winBtn.setAttribute("aria-pressed", String(S.clWinners)); draw(); }}, "Winners only");
-  box.append(h("div",{class:"card-h"}, h("h3",{},"Content log"), count),
+  box.append(h("div",{class:"card-h"}, h("div",{}, h("div",{class:"lbl"},"Every post"), h("h3",{},"Content log")), count),
     h("div",{class:"cl-tools"}, q, sortSeg, winBtn),
-    h("div",{class:"cl-key small muted"}, h("span",{class:"cl-sw win"}), "Winner (1.5× typical or more)", h("span",{class:"cl-sw mid"}), "Above typical", h("span",{class:"cl-sw low"}), "Below typical", " · Click a post to see or edit its numbers"),
+    h("div",{class:"cl-key small muted"}, h("span",{class:"cl-sw win"}), "Winner (1.5× a usual post or more)", h("span",{class:"cl-sw mid"}), "Above usual", h("span",{class:"cl-sw low"}), "Below usual", " · Click a post to see or edit its numbers"),
     body);
   if (!scored.length) return null;
   draw();
@@ -243,70 +218,110 @@ function breakdown(title, rows, keyFn, note){
       : h("div",{class:"empty"},"Tag posts with this to see what wins."));
 }
 const PERIODS = [["30","30 days"],["90","90 days"],["year","This year"],["all","All"]];
+// "more than usual": how a post's engagement compares with the middle post of its platform's last 30 days
+const times = r => r.index ? `${r.index.toFixed(1)}×` : "—";
+// plain-language takeaways: the strongest and weakest tag in each group, only when there's enough to go on
+function takeaways(scored){
+  const base = pct(scored.filter(r => r.winner).length, scored.length), out = [];
+  const best = (keyFn, min = 3) => { const g = new Map(); for (const r of scored){ const k = keyFn(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    return [...g].filter(([, rs]) => rs.length >= min).map(([k, rs]) => ({k, n:rs.length, w:rs.filter(r => r.winner).length, rate:pct(rs.filter(r => r.winner).length, rs.length)}))
+      .sort((a, b) => b.rate - a.rate || b.n - a.n); };
+  const card = (kind, head, big, why) => ({kind, head, big, why});
+  const combo = best(r => r.c.pillar && r.c.format ? `${r.c.pillar} · ${r.c.format}` : null);
+  if (combo[0] && combo[0].rate > base) out.push(card("do", "Post more of", combo[0].k, `${combo[0].w} of ${combo[0].n} were winners (${combo[0].rate}%), against ${base}% for everything.`));
+  const pil = best(r => r.c.pillar), weak = pil[pil.length - 1];
+  if (weak && pil.length > 1 && weak.rate < base) out.push(card("dont", "Rethink or post less", weak.k, `Only ${weak.w} of ${weak.n} won (${weak.rate}%).`));
+  const hook = best(r => r.c.hook);
+  if (hook[0] && hook[0].rate > base) out.push(card("do", "Hook that works", hook[0].k, `${hook[0].rate}% of posts that opened this way won.`));
+  const cta = best(r => r.c.cta);
+  if (cta[0] && cta[0].rate > base) out.push(card("do", "Call to action that works", cta[0].k, `${cta[0].rate}% of posts that asked for this won.`));
+  const day = best(r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"}), 4);
+  if (day[0] && day[0].rate > base) out.push(card("when", "Best day to post", day[0].k, `${day[0].rate}% of ${day[0].k} posts won.`));
+  const fans = new Map(); for (const r of scored) for (const u of r.m?.commenters || []) fans.set(u, (fans.get(u) || 0) + 1);
+  const top = [...fans].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (top.length) out.push(card("fans", "Biggest fans", top.map(([u]) => "@" + u).join(", "), "They comment the most. Thank them, tag them, feature them."));
+  return out;
+}
+
 export function viewFunnel(){
   const plat = ["all", ...TRACKED].includes(S.fnPlat) ? S.fnPlat : "all", period = PERIODS.some(([k]) => k === S.fnPeriod) ? S.fnPeriod : "90";
   const from = period === "all" ? "" : period === "year" ? today().slice(0, 4) + "-01-01" : ymd(addDays(parse(today()), -+period));
   const all = funnelRows(), rows = all.filter(r => (plat === "all" || r.p === plat) && r.date >= from), scored = rows.filter(r => r.score != null);
-  const wins = scored.filter(r => r.winner), due = needsNumbers(!isAdmin());
-  const weekday = r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"});
+  const due = needsNumbers(!isAdmin());
   const seg = (list, cur, set) => h("div",{class:"seg"}, ...list.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === cur), onclick:() => { set(k); renderMain(); }}, l)));
-  // the newsletter cycle: winners since the last issue are the candidates for the next one
-  const issue = nextIssue(), since = issue ? (lastIssueBefore(issue.publishDate)?.publishDate || ymd(addDays(parse(issue.publishDate), -21))) : "";
+
+  // 1. the Wednesday decision: what goes in the next newsletter
+  const issue = nextIssue(), since = issue ? (lastIssueBefore(issue.publishDate)?.publishDate || ymd(addDays(parse(issue.publishDate), -21))) : ymd(addDays(parse(today()), -30));
   const picked = issue ? pickedIn(issue) : [];
-  const cycle = issue ? all.filter(r => r.date > since && r.date <= today()) : [];
+  const cycle = all.filter(r => r.date > since && r.date <= today());
   const bothWon = new Set(crossPosts(all).filter(x => x.Instagram.winner && x.LinkedIn.winner).map(x => x.c.id));
-  const cand = [...new Map(cycle.filter(r => r.winner).sort((a, b) => (b.index || 0) - (a.index || 0)).map(r => [r.c.id, r])).values()];
-  const stage = (n, label, sub) => h("div",{class:"fn-stage"}, h("b",{}, n), h("span",{}, label), sub ? h("small",{}, sub) : null);
-  const winRow = r => h("div",{class:"item fn-win"},
-    h("span",{class:"pf", style:`--c:${BRANDS[r.c.brand].c}`}, icon(PLATFORMS[r.p].icon, 16)),
-    h("button",{class:"item-b fn-open", type:"button", onclick:() => openPerf(r.c.id)}, h("div",{class:"t"}, bothWon.has(r.c.id) ? "⭐ " : "", r.c.title),
-      h("div",{class:"meta"}, [fmtShort(r.date), r.c.format, r.c.pillar].filter(Boolean).join(" · "))),
-    h("div",{class:"when"}, h("span",{class:"pill ok"}, r.index ? `${r.index.toFixed(1)}× typical` : "Winner"),
-      issue && canPick(issue) ? (picked.includes(r.c.id) ? h("button",{class:"link", type:"button", onclick:() => pickFor(issue, r.c.id, false)},"✓ In newsletter")
-        : h("button",{class:"link", type:"button", onclick:() => pickFor(issue, r.c.id, true)},"+ Newsletter")) : picked.includes(r.c.id) ? h("span",{class:"small muted"},"In newsletter") : null));
-  const both = crossPosts(scored), insights = autoInsights(scored);
+  const ranked = [...new Map(cycle.filter(r => r.score != null).sort((a, b) => (b.index || 0) - (a.index || 0)).map(r => [r.c.id, r])).values()];
+  const cands = ranked.filter(r => r.winner), waiting = cycle.filter(r => r.score == null).length;
+  const pickCard = r => h("article",{class:"nl-card" + (picked.includes(r.c.id) ? " in" : "")},
+    h("div",{class:"nl-top"}, icon(PLATFORMS[r.p].icon, 15), h("span",{}, `${r.p} · ${fmtShort(r.date)}`), bothWon.has(r.c.id) ? h("span",{class:"nl-both"},"⭐ Won on both") : null),
+    h("button",{class:"nl-title", type:"button", onclick:() => openPerf(r.c.id)}, r.c.title),
+    h("div",{class:"nl-big"}, h("b",{}, times(r)), h("span",{}, "the engagement of a usual post")),
+    h("div",{class:"nl-stats"}, ...[["likes","likes"],["comments","comments"],["shares","shares"],["views","views"]].filter(([k]) => r.m?.[k] != null).map(([k, l]) => h("span",{}, h("b",{}, r.m[k].toLocaleString("en-US")), " " + l))),
+    issue && canPick(issue) ? (picked.includes(r.c.id)
+      ? h("button",{class:"btn sm nl-btn in", type:"button", onclick:() => pickFor(issue, r.c.id, false)},"✓ In the newsletter")
+      : h("button",{class:"btn sm primary nl-btn", type:"button", onclick:() => pickFor(issue, r.c.id, true)},"+ Add to newsletter"))
+      : picked.includes(r.c.id) ? h("span",{class:"pill ok"},"In the newsletter") : null);
+  const newsletter = h("section",{class:"card nl"},
+    h("div",{class:"nl-head"},
+      h("div",{}, h("div",{class:"lbl"},"Step 1 · Decide at the Wednesday meeting"),
+        h("h3",{}, issue ? `What goes in the ${fmtShort(issue.publishDate)} newsletter?` : "What should go in the next newsletter?"),
+        h("p",{class:"muted small"}, `The posts since ${fmtShort(since)} that people engaged with most. Anything 1.5× a usual post or more is a winner.`)),
+      h("div",{class:"nl-count"}, h("b",{}, cands.length), h("span",{}, cands.length === 1 ? "winner" : "winners"), h("small",{}, `${picked.length} picked`))),
+    cands.length ? h("div",{class:"nl-grid"}, ...cands.slice(0, 3).map(pickCard))
+      : h("div",{class:"empty"}, waiting ? `No winners yet. ${waiting} post${waiting === 1 ? " is" : "s are"} still waiting for their 7-day numbers.` : "No posts with numbers in this cycle yet."),
+    cands.length > 3 ? h("details",{class:"nl-more"}, h("summary",{}, `${cands.length - 3} more winner${cands.length - 3 === 1 ? "" : "s"}`), h("div",{class:"nl-grid"}, ...cands.slice(3).map(pickCard))) : null,
+    !issue ? h("p",{class:"small muted nl-foot"},"Add the next newsletter (Platform: Newsletter) to the calendar and you can add winners to it from here.") : null);
+
+  // 2. what's working
+  const tips = takeaways(scored);
+  const working = h("section",{class:"card"},
+    h("div",{class:"card-h"}, h("div",{}, h("div",{class:"lbl"},"Step 2 · Make the next posts better"), h("h3",{},"What's working")),
+      h("span",{class:"small muted"}, `From ${scored.length} posts with numbers`)),
+    tips.length ? h("div",{class:"tip-grid"}, ...tips.map(t => h("div",{class:"tip t-" + t.kind},
+      h("span",{class:"tip-h"}, {do:"👍", dont:"✋", when:"📅", fans:"💬"}[t.kind] + " " + t.head), h("b",{}, t.big), h("p",{}, t.why))))
+      : h("div",{class:"empty"},"Tag posts (pillar, hook, call to action) when you add their numbers, and patterns show up here after about six posts."));
+
+  // 3. what's left to do
+  const todo = due.length ? h("section",{class:"card"},
+    h("div",{class:"card-h"}, h("div",{}, h("div",{class:"lbl"},"Step 3 · Keep the numbers coming"), h("h3",{}, `${due.length} post${due.length === 1 ? " needs" : "s need"} numbers`)),
+      h("span",{class:"small muted"},"Check a post the day after, then a week after")),
+    h("div",{class:"list"}, ...due.map(d => h("button",{class:"item", type:"button", onclick:() => openPerf(d.c.id)},
+      h("span",{class:"pf", style:`--c:${BRANDS[d.c.brand].c}`}, icon(PLATFORMS[d.p].icon, 16)),
+      h("div",{class:"item-b"}, h("div",{class:"t"}, d.c.title), h("div",{class:"meta"}, `${d.p} · up ${fmtShort(d.c.publishDate)} · ${ownersFor(d.c).map(nameOf).join(", ")}`)),
+      h("div",{class:"when"}, h("span",{class:"pill " + (d.step === "7" ? "bad" : "warn")}, d.step === "7" ? "Add the week's numbers" : "Add the first day's views")))))) : null;
+
   return [
-    h("div",{class:"spread"}, h("div",{class:"row"}, seg([["all","All platforms"], ...TRACKED.map(p => [p, p])], plat, v => { S.fnPlat = v; }), seg(PERIODS, period, v => { S.fnPeriod = v; })),
+    h("div",{class:"spread fn-bar-top"}, h("div",{class:"row"}, seg([["all","Instagram + LinkedIn"], ...TRACKED.map(p => [p, p])], plat, v => { S.fnPlat = v; }), seg(PERIODS, period, v => { S.fnPeriod = v; })),
       h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => downloadCsv(rows)},"Download for Excel"),
         isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:openImport},"Import tracker") : null, isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:openSettings},"Rules & tags") : null)),
-    h("section",{class:"card fn-flow"},
-      h("div",{class:"card-h"}, h("h3",{}, issue ? `Road to the next newsletter · ${issue.title}, ${fmtShort(issue.publishDate)}` : "Road to the newsletter"),
-        h("span",{class:"small muted"}, issue ? `Posts since ${fmtShort(since)}` : "Add the next newsletter to the calendar to start a cycle")),
-      issue ? h("div",{class:"fn-stages"},
-        stage(cycle.length, "Posts up", "Instagram + LinkedIn"), stage(cycle.filter(r => r.score != null).length, "With 7-day numbers"),
-        stage(cand.length, "Winners", `${cand.filter(r => bothWon.has(r.c.id)).length} won on both`), stage(picked.length, "Picked", "for this issue"),
-        stage(fmtShort(issue.publishDate), "Newsletter", "sponsor goes right after the lead feature")) : null,
-      issue ? h("div",{class:"list"}, ...(cand.length ? cand.map(winRow) : [h("div",{class:"empty"},"No winners in this cycle yet. They appear here once posts have their 7-day numbers.")])) : null),
-    h("section",{class:"card fn-say"}, h("div",{class:"card-h"}, h("h3",{},"What the numbers say"), h("span",{class:"small muted"},"Written by the hub from the posts below; updates itself")),
-      h("ul",{}, ...insights.map(s => h("li",{}, ...rich(s))))),
-    due.length ? h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Needs numbers"), h("span",{class:"count bad"}, due.length)),
-      h("div",{class:"list"}, ...due.map(d => h("button",{class:"item", type:"button", onclick:() => openPerf(d.c.id)},
-        h("span",{class:"pf", style:`--c:${BRANDS[d.c.brand].c}`}, icon(PLATFORMS[d.p].icon, 16)),
-        h("div",{class:"item-b"}, h("div",{class:"t"}, d.c.title), h("div",{class:"meta"}, `${d.p} · up ${fmtShort(d.c.publishDate)} · ${ownersFor(d.c).map(nameOf).join(", ")}`)),
-        h("div",{class:"when"}, h("span",{class:"pill " + (d.step === "7" ? "bad" : "warn")}, d.step === "7" ? "Add 7-day numbers" : "Add 24-hour numbers")))))) : null,
-    h("div",{class:"kts"},
-      h("div",{class:"kt"}, h("span",{class:"kt-l"},"Posts with numbers"), h("div",{class:"kt-n"}, scored.length), h("div",{class:"kt-s"}, `of ${rows.length} posts in this period`)),
-      h("div",{class:"kt"}, h("span",{class:"kt-l"},"Winners"), h("div",{class:"kt-n"}, wins.length), h("div",{class:"kt-s"}, `${pct(wins.length, scored.length)}% of posts beat ${funnelCfg().winnerBar}× typical`)),
-      h("div",{class:"kt"}, h("span",{class:"kt-l"},"Typical score"), h("div",{class:"kt-n"}, scored.length ? (median(scored.map(r => r.score)) * 100).toFixed(1) : "—"),
-        h("div",{class:"kt-s"},"Weighted engagement per 100 followers"))),
-    h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Score by week"), h("span",{class:"small muted"},"Typical score each week; orange weeks had a winner")),
-      h("div",{class:"pad-x", style:"padding-bottom:14px"}, weeklyChart(scored))),
-    h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"All winners"), h("span",{class:"small muted"},"In this period, newest first · ⭐ won on both platforms")),
-      h("div",{class:"list"}, ...(wins.length ? wins.slice(0, 15).map(winRow) : [h("div",{class:"empty"},"No winners in this period yet. Add 7-day numbers to posts to find them.")]))),
-    both.length ? h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Instagram and LinkedIn, side by side"), h("span",{class:"small muted"}, `${both.length} posts that went to both`)),
-      h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
-        h("thead",{}, h("tr",{}, h("th",{},"Post"), h("th",{},"Instagram"), h("th",{},"LinkedIn"), h("th",{},"Verdict"))),
-        h("tbody",{}, ...both.map(x => { const cell = r => h("td",{class:"mono"}, `${(r.score * 100).toFixed(1)}${r.index ? ` · ${r.index.toFixed(1)}×` : ""}`, r.winner ? " ✓" : "");
-          const v = x.Instagram.winner && x.LinkedIn.winner ? "⭐ Won on both" : x.Instagram.winner ? "Instagram only" : x.LinkedIn.winner ? "LinkedIn only" : "—";
-          return h("tr",{}, h("td",{}, h("button",{class:"link", type:"button", onclick:() => openPerf(x.c.id)}, x.c.title.slice(0, 50))), cell(x.Instagram), cell(x.LinkedIn), h("td",{}, v)); }))))) : null,
-    h("div",{class:"sec-h"}, h("h3",{},"What wins"), h("span",{class:"muted small"},"Share of posts that won, by each tag")),
-    h("div",{class:"fn-grid"},
-      breakdown("Content pillar", scored, r => r.c.pillar), breakdown("Format", scored, r => r.c.format),
-      breakdown("Hook", scored, r => r.c.hook), breakdown("Call to action", scored, r => r.c.cta),
-      breakdown("Weekday", scored, weekday), plat === "all" ? breakdown("Platform", scored, r => r.p) : null, commentersCard(scored)),
-    contentLog(scored)
+    newsletter, working, todo,
+    contentLog(scored),
+    scored.length ? h("details",{class:"card fold fn-detail"}, h("summary",{},"More detail: charts and breakdowns"),
+      h("div",{class:"fn-detail-b"},
+        h("p",{class:"small muted", style:"margin:0"},"How it's measured: engagement = likes + comments × 2 + shares × 3 + saves × 3, per follower. A usual post is the middle one of the same platform's last 30 days."),
+        h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Engagement by week"), h("span",{class:"small muted"},"Orange weeks had a winner")), h("div",{class:"pad-x", style:"padding-bottom:14px"}, weeklyChart(scored))),
+        h("div",{class:"fn-grid"},
+          breakdown("Content pillar", scored, r => r.c.pillar), breakdown("Format", scored, r => r.c.format),
+          breakdown("Hook", scored, r => r.c.hook), breakdown("Call to action", scored, r => r.c.cta),
+          breakdown("Weekday", scored, r => parse(r.date).toLocaleDateString("en-US",{weekday:"long"})), plat === "all" ? breakdown("Platform", scored, r => r.p) : null, commentersCard(scored)),
+        crossTable(crossPosts(scored)))) : null
   ];
 }
+function crossTable(both){
+  if (!both.length) return null;
+  const cell = r => h("td",{class:"mono"}, times(r), r.winner ? " ✓" : "");
+  return h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Instagram and LinkedIn, side by side"), h("span",{class:"small muted"}, `${both.length} posts on both · × usual engagement`)),
+    h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
+      h("thead",{}, h("tr",{}, h("th",{},"Post"), h("th",{},"Instagram"), h("th",{},"LinkedIn"), h("th",{},"Verdict"))),
+      h("tbody",{}, ...both.map(x => h("tr",{}, h("td",{}, h("button",{class:"link", type:"button", onclick:() => openPerf(x.c.id)}, x.c.title.slice(0, 50))), cell(x.Instagram), cell(x.LinkedIn),
+        h("td",{}, x.Instagram.winner && x.LinkedIn.winner ? "⭐ Won on both" : x.Instagram.winner ? "Instagram only" : x.LinkedIn.winner ? "LinkedIn only" : "—")))))));
+}
+
 // the content log as a spreadsheet file, same columns as the old tracker (opens in Excel or Google Sheets)
 function downloadCsv(rows){
   const cols = ["Post date","Channel","Format","Title or hook","Founder featured","Content pillar","Hook","Call to action","Link","Views (24 hrs)","Views (7 days)","Followers",
