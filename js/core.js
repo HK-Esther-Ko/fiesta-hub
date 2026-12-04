@@ -229,10 +229,13 @@ export function dbErr(e){
   return "Couldn't save. Check your connection and try again.";
 }
 export function openDrawer(title, body){
-  const d = document.getElementById("drawer");
+  const d = document.getElementById("drawer"), items = body.filter(Boolean);
+  // a drawer showing the live post (.pp) widens: the post stays on the left while the details scroll on the right
+  const side = items.find(x => x.classList?.contains("pp"));
+  d.classList.toggle("wide", !!side);
   d.replaceChildren(
     h("div",{class:"d-head"}, h("h3",{id:"d-title"}, title), h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:closeDrawer}, icon("close", 18))),
-    h("div",{class:"d-body"}, ...body.filter(Boolean)));
+    h("div",{class:"d-body"}, ...(side ? [h("div",{class:"d-split"}, h("aside",{class:"d-side"}, side), h("div",{class:"d-main"}, ...items.filter(x => x !== side)))] : items)));
   d.setAttribute("aria-labelledby", "d-title");
   d.hidden = false; document.getElementById("scrim").hidden = false;
 }

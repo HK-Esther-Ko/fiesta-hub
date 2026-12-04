@@ -857,7 +857,18 @@ a.mt-link:hover{border-color:var(--accent)}
 .pp-tabs{align-self:center}
 .pp-frame{width:100%; display:flex; justify-content:center}
 .pp-if{width:100%; max-width:440px; border:0; border-radius:10px; background:var(--surface)}
-.pp-if.pp-instagram{height:620px} .pp-if.pp-linkedin{height:520px}
+.pp-if.pp-instagram{height:min(620px, calc(100vh - 150px))} .pp-if.pp-linkedin{height:min(520px, calc(100vh - 150px))}
+/* drawers with the live post: post on the left (stays put), details on the right */
+#drawer.wide{width:min(1020px,100%)}
+.d-split{display:grid; grid-template-columns:minmax(0,400px) minmax(0,1fr); gap:20px; align-items:start}
+.d-side{position:sticky; top:0}
+.d-side .pp{border:0; background:none} .d-side .pp-body{padding:0}
+.d-main{display:flex; flex-direction:column; gap:16px; min-width:0}
+.d-main > .d-actions{position:sticky; bottom:-28px; z-index:2; background:var(--surface); margin:0 -20px 0 0; padding:12px 20px 14px 0; border-top:1px solid var(--line)}
+@media (max-width:900px){
+  .d-split{grid-template-columns:minmax(0,1fr)} .d-side{position:static}
+  .pp-if.pp-instagram,.pp-if.pp-linkedin{height:440px}
+}
 .pf-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px}
 .pf-sum{display:flex; flex-direction:column; gap:6px; padding:0 14px 12px}
 .pf-line{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
