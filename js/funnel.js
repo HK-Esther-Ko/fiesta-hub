@@ -70,6 +70,34 @@ export function needsNumbers(onlyMine){
   return out;
 }
 
+/* ---------- the live post, shown inside the hub ---------- */
+// Instagram and LinkedIn both offer an embed page for a public post; no account or API needed.
+// Instagram: instagram.com/p/<code>/ or /reel/<code>/ → /p/<code>/embed. LinkedIn: the activity or share number in the link.
+export function embedUrl(platform, url){
+  if (!url) return null;
+  if (platform === "Instagram"){ const m = url.match(/instagram\.com\/(?:[^/]+\/)?(p|reel|tv)\/([A-Za-z0-9_-]+)/); return m ? `https://www.instagram.com/${m[1] === "tv" ? "p" : m[1]}/${m[2]}/embed/captioned/` : null; }
+  if (platform === "LinkedIn"){ const m = url.match(/(?:activity|share|ugcPost)[:-](\d{10,})/); if (!m) return null;
+    const kind = /share[:-]\d/.test(url) ? "share" : /ugcPost[:-]\d/.test(url) ? "ugcPost" : "activity";
+    return `https://www.linkedin.com/embed/feed/update/urn:li:${kind}:${m[1]}`; }
+  return null;
+}
+// the post itself, for each platform it's live on (tabs when there are two)
+export function postPreview(c, collapsed){
+  const live = (c.platforms || []).map(p => [p, safeUrl(c.postUrls?.[p])]).filter(([p, u]) => u && embedUrl(p, u));
+  if (!live.length) return null;
+  const frame = h("div",{class:"pp-frame"});
+  const show = p => { const [, u] = live.find(x => x[0] === p);
+    frame.replaceChildren(h("iframe",{src:embedUrl(p, u), title:`${p} post`, loading:"lazy", allowfullscreen:true, class:"pp-if pp-" + p.toLowerCase()}));
+    tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === p))); };
+  const tabs = h("div",{class:"seg pp-tabs"}, ...live.map(([p]) => h("button",{type:"button", "data-p":p, onclick:() => show(p)}, icon(PLATFORMS[p].icon, 13), p)));
+  const body = h("div",{class:"pp-body"}, live.length > 1 ? tabs : null, frame);
+  // load the post only when it's opened, so closed drawers don't fetch anything
+  if (!collapsed){ show(live[0][0]); return h("section",{class:"pp"}, body); }
+  const d = h("details",{class:"pp"}, h("summary",{}, "Preview the post"), body);
+  d.addEventListener("toggle", () => { if (d.open && !frame.firstChild) show(live[0][0]); });
+  return d;
+}
+
 /* ---------- entering the numbers ---------- */
 export function openPerf(id){
   const raw = S.content.find(x => x.id === id); if (!raw) return;
@@ -81,7 +109,8 @@ export function openPerf(id){
     const win = h("input",{type:"checkbox", id:`pf-${p}-win`}); win.checked = !!c.perfWinner?.[p];
     const link = safeUrl(c.postUrls?.[p]);
     return {p, ins, win, el:h("section",{class:"pf-box"},
-      h("div",{class:"pf-head"}, icon(PLATFORMS[p].icon, 16), h("b",{}, p), link ? h("a",{class:"small", href:link, target:"_blank", rel:"noopener"},"Open the post ↗") : h("span",{class:"small muted"},"No post link yet")),
+      h("div",{class:"pf-head"}, icon(PLATFORMS[p].icon, 16), h("b",{}, p), link ? h("a",{class:"btn sm primary pf-open", href:link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `View on ${p} ↗`)
+        : h("span",{class:"small muted pf-open"},"No post link yet: add it on the calendar post")),
       h("div",{class:"pf-grid"}, ...ins.map(([k, l, i]) => h("div",{class:"field"}, h("label",{for:i.id}, l), i))),
       h("label",{class:"check-row", for:win.id}, win, h("span",{class:"small"},"Count it as a winner even if the score is lower")))};
   });
@@ -90,6 +119,7 @@ export function openPerf(id){
   const founder = input("pf-founder", c.founder, {placeholder:"e.g. Sarah Dooley"}), learn = textarea("pf-learn", c.learned, 2, "What worked or didn't: the hook, the length, the call to action…");
   const msg = h("div",{class:"cmp-status"});
   openDrawer(`Numbers · ${c.title}`, [
+    postPreview(c, false),
     h("p",{class:"small muted", style:"margin:0"},"Check the post the day after it goes up, and again a week later. Type what the post shows; leave a box empty if it's hidden."),
     ...boxes.map(b => b.el),
     h("div",{class:"form-sec"},"What it was"),

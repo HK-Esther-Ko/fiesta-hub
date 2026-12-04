@@ -5,7 +5,7 @@ import { S, db, h, icon, isAdmin, realAdmin, registerView, renderMain, setView, 
 import { threadList, composer, updateThreads } from "./chat.js";
 import { prepSection } from "./requests.js";
 import { openMeeting } from "./meeting.js";
-import { perfSection } from "./funnel.js";
+import { perfSection, postPreview } from "./funnel.js";
 // the first time a post is marked Published, note when (the funnel and the "new post" alerts use it)
 const upAt = (raw, st) => st === "published" && !raw?.publishedAt ? {publishedAt:new Date().toISOString()} : {};
 
@@ -154,11 +154,16 @@ function facts(c){
 }
 // a post keeps its Drive folder (drafts and finished files) and a link to the live post on each platform
 const filesUrl = c => safeUrl(c.driveUrl) || safeUrl(c.finalUrl);
+// big "View on Instagram ↗" buttons for each platform the post is live on (top of the post drawers)
+function liveBtns(c){
+  const live = (c.platforms || []).map(p => [p, safeUrl(c.postUrls?.[p])]).filter(([, u]) => u);
+  return live.length ? h("div",{class:"row tight live-btns"}, ...live.map(([p, u]) => h("a",{class:"btn sm primary", href:u, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `View on ${p} ↗`))) : null;
+}
 function linkBtns(c){
   const files = filesUrl(c), live = c.platforms.map(p => [p, safeUrl(c.postUrls[p])]).filter(([, u]) => u);
   if (!files && !live.length) return ["No links yet."];
   return [files ? h("a",{class:"btn sm", href:files, target:"_blank", rel:"noopener"},"Files ↗") : null,
-    ...live.map(([p, u]) => h("a",{class:"btn sm primary", href:u, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `Open on ${p} ↗`))];
+    ...live.map(([p, u]) => h("a",{class:"btn sm primary", href:u, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `View on ${p} ↗`))];
 }
 function discussion(c){
   return h("section",{class:"d-thread"}, h("div",{class:"d-sec"}, h("h3",{},"Discussion")), threadList(c.id), composer(c.id));
@@ -169,7 +174,7 @@ export function openItem(id, day){
   const c = normItem(raw || {brand:"FIESTA", platform:"Instagram", format:"Carousel", status:"todo", publishDate:day || ""});
   if (!isAdmin() && ownersFor(c).includes(S.meId)){ openOwnItem(id, c); return; }
   if (!isAdmin()){
-    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), perfSection(c), prepSection(c), discussion(c)]);
+    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), postPreview(c, true), perfSection(c), prepSection(c), discussion(c)]);
     updateThreads(); return;
   }
   const f = {
@@ -191,6 +196,7 @@ export function openItem(id, day){
   f.title.addEventListener("input", paintOwner); paintOwner();
   const msg = h("div",{class:"cmp-status"});
   openDrawer(id ? "Edit post" : `New post · ${fmt(c.publishDate)}`, [
+    id ? liveBtns(c) : null, id ? postPreview(c, true) : null,
     h("div",{class:"field full"}, h("span",{class:"lbl"},"Progress"), seg),
     h("div",{class:"fields"},
       field("Title", f.title, true), field("Brand", f.brand), id ? field("Date", f.publishDate) : null,
@@ -224,6 +230,7 @@ function openOwnItem(id, c){
   const msg = h("div",{class:"cmp-status"});
   openDrawer(c.title, [
     h("div",{class:"row"}, brandChip(c.brand), h("span",{class:"pill"},"Your post")),
+    id ? liveBtns(c) : null, id ? postPreview(c, true) : null,
     h("div",{class:"field full"}, h("span",{class:"lbl"},"Progress"), seg),
     h("dl",{class:"facts"},
       h("div",{}, h("dt",{},"Date"), h("dd",{}, c.publishDate ? [fmt(c.publishDate), " ", datePill(c)] : "Not scheduled")),
