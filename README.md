@@ -60,7 +60,7 @@ The hub lives in three places, and all three need the new owner. Do them in this
 3. **Admin emails:** add their email to `ADMIN_EMAILS` (config.js) and `bootstrapAdmin()` (firestore.rules, then Publish). Optionally remove the previous owner's.
 4. **In the hub:** Access page → make them Admin.
 5. **Google Apps Scripts** (only the ones you set up): the request-email hook and the Instagram sync run as the person who set them up. The new owner sets up their own copy (`docs/INSTAGRAM-SYNC.md`, "Handing it over") and the old owner deletes theirs.
-6. **Meta (Instagram sync):** make sure the new owner is an admin of FIESTA's Facebook Page, so they can make a new token.
+6. **Meta (Instagram sync):** the new owner needs FIESTA's Instagram login to make a new token (no Facebook Page involved).
 
 No data moves: the team's posts, numbers, requests and chat stay in the same Firebase project throughout.
 

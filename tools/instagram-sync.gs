@@ -8,9 +8,12 @@
 //   • from 7 days on: the week's numbers (views, likes, comments, shares, saves, followers, who commented)
 // It never touches numbers someone typed in by hand for the same week.
 //
+// It uses Meta's "Instagram API with Instagram login": no Facebook Page needed, just FIESTA's professional
+// (Business or Creator) Instagram account.
+//
 // Secrets stay in Project Settings → Script Properties, never in this file:
-//   IG_USER_ID    the Instagram business account id
-//   IG_TOKEN      a Page access token with instagram_basic, instagram_manage_insights, pages_read_engagement
+//   IG_TOKEN      the Instagram access token from the Meta app (Instagram → API setup with Instagram login →
+//                 Generate access tokens). It lasts 60 days; the script renews it every week on its own.
 //   GRAPH_VERSION optional, e.g. v23.0 (Meta retires old versions after about two years)
 // It writes to Firestore as the Google account that runs it, so run it from an account that owns the Firebase project.
 
@@ -20,19 +23,19 @@ const DEFAULT_OWNER = "esther";          // owner of posts the sync adds; recaps
 const RECAP_OWNER = "gaia";
 
 const P = PropertiesService.getScriptProperties();
-const GRAPH = () => `https://graph.facebook.com/${P.getProperty("GRAPH_VERSION") || "v23.0"}`;
+const GRAPH = () => `https://graph.instagram.com/${P.getProperty("GRAPH_VERSION") || "v23.0"}`;
 const DOCS = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT}/databases/(default)/documents`;
 
 // run once by hand: checks the settings, then schedules syncInstagram every hour
 function setup(){
-  if (!P.getProperty("IG_USER_ID") || !P.getProperty("IG_TOKEN")) throw new Error("Add IG_USER_ID and IG_TOKEN under Project Settings → Script Properties first.");
+  if (!P.getProperty("IG_TOKEN")) throw new Error("Add IG_TOKEN under Project Settings → Script Properties first.");
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === "syncInstagram").forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("syncInstagram").timeBased().everyHours(1).create();
   syncInstagram();
 }
 
 function syncInstagram(){
-  const ig = P.getProperty("IG_USER_ID"), token = P.getProperty("IG_TOKEN");
+  const ig = "me", token = renewToken();
   const followers = graph(`/${ig}`, {fields:"followers_count"}, token).followers_count;
   const since = Date.now() - DAYS_BACK * 864e5, media = [];
   let page = graph(`/${ig}/media`, {fields:"id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit:50}, token);
@@ -75,6 +78,16 @@ function syncInstagram(){
 }
 
 /* ---------- Meta ---------- */
+// Instagram tokens last 60 days; renew once a week so it never runs out (needs the token to be at least a day old)
+function renewToken(){
+  const token = P.getProperty("IG_TOKEN"), last = +(P.getProperty("IG_TOKEN_RENEWED") || 0);
+  if (Date.now() - last < 7 * 864e5) return token;
+  const res = UrlFetchApp.fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`, {muteHttpExceptions:true});
+  const body = JSON.parse(res.getContentText() || "{}");
+  if (body.access_token){ P.setProperty("IG_TOKEN", body.access_token); P.setProperty("IG_TOKEN_RENEWED", String(Date.now())); return body.access_token; }
+  if (!last) P.setProperty("IG_TOKEN_RENEWED", String(Date.now()));   // a brand-new token can't be renewed yet: try again next week
+  return token;
+}
 function graph(path, params, token){
   const q = Object.keys(params).map(k => `${k}=${encodeURIComponent(params[k])}`).join("&");
   const res = UrlFetchApp.fetch(`${GRAPH()}${path}?${q}&access_token=${encodeURIComponent(token)}`, {muteHttpExceptions:true});
