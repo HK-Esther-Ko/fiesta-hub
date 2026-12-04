@@ -780,6 +780,9 @@ a.mt-link:hover{border-color:var(--accent)}
 @media (max-width:640px){ .nl-head{flex-direction:column} .nl-count{flex-direction:row; gap:8px; align-self:stretch; justify-content:center} }
 
 /* content log: one readable row per post */
+.cl-what{margin:0; padding:0 18px 8px; color:var(--muted); line-height:1.45} .cl-what b{color:var(--ink)}
+.cl-score[title], .nl-big[title]{cursor:help}
+.pf-why{flex-basis:100%; font-size:12px; color:var(--muted); line-height:1.4}
 .cl-tools{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:0 18px 10px}
 .cl-tools input{flex:1; min-width:200px; max-width:360px}
 .cl-wf[aria-pressed="false"]{text-decoration:none; opacity:.7} .cl-wf[aria-pressed="true"]{border-color:var(--ok); color:var(--ok); background:color-mix(in srgb, var(--ok) 10%, var(--surface))}

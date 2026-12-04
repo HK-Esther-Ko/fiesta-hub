@@ -27,6 +27,17 @@ export function scoreOf(m){
   const w = funnelCfg().weights;
   return ((m.likes || 0) + w.comments * (m.comments || 0) + w.shares * (m.shares || 0) + w.saves * (m.saves || 0)) / m.followers;
 }
+// the multiplier, spelled out: this post's engagement points against the usual post's, at the same follower count
+export function explainIndex(r){
+  if (!r?.m || r.score == null) return "";
+  const w = funnelCfg().weights, m = r.m, pts = Math.round(r.score * m.followers);
+  const parts = [`${m.likes || 0} likes`, `${m.comments || 0} comments × ${w.comments}`, `${m.shares || 0} shares × ${w.shares}`];
+  if (r.p === "Instagram") parts.push(`${m.saves || 0} saves × ${w.saves}`);
+  if (!r.index) return `${parts.join(" + ")} = ${pts} points. It's the first ${r.p} post with numbers in its 30 days, so there's no usual post to compare with yet.`;
+  const usual = Math.round(r.typical * m.followers);
+  return `${parts.join(" + ")} = ${pts} points. A usual ${r.p} post in the 30 days before it got about ${usual} points. ${pts} ÷ ${usual} = ${r.index.toFixed(1)}×` +
+    (r.winner ? ", a winner (1.5× or more)." : r.index >= 1 ? ", above usual." : ", below usual.");
+}
 const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
 
 // one row per post per tracked platform it went to, with its score, the typical score then, and whether it won
@@ -109,7 +120,8 @@ export function perfSection(c){
     h("div",{class:"d-sec spread"}, h("h3",{},"Performance"), h("button",{class:"link", type:"button", onclick:() => openPerf(c.id)}, rows.some(r => r.m) ? "Edit numbers" : "+ Add numbers")),
     h("div",{class:"pf-sum"}, ...rows.map(r => h("div",{class:"pf-line"}, icon(PLATFORMS[r.p].icon, 14), h("b",{}, r.p),
       r.score == null ? h("span",{class:"muted small"}, r.m?.views24 != null ? `${r.m.views24} views at 24 h · 7-day numbers not in yet` : "No numbers yet")
-        : [h("span",{class:"small"}, `${r.index ? r.index.toFixed(1) + "× the engagement of a usual post" : "first post of its kind"}`), r.winner ? h("span",{class:"pill ok"},"Winner") : null]))));
+        : [h("span",{class:"small"}, `${r.index ? r.index.toFixed(1) + "× the engagement of a usual post" : "first post of its kind"}`), r.winner ? h("span",{class:"pill ok"},"Winner") : null,
+          h("span",{class:"pf-why"}, explainIndex(r))]))));
 }
 
 /* ---------- winners → newsletter ---------- */
@@ -178,7 +190,7 @@ function contentLog(scored){
         h("div",{class:"cl-nums"}, ...[["views","Views"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"]].filter(([k]) => k !== "saves" || r.p === "Instagram").map(([k, l]) =>
           h("div",{class:"cl-num"}, h("span",{class:"cl-l"}, l), h("b",{}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US")),
             h("i",{class:"cl-bar"}, h("i",{style:`width:${(r.m?.[k] || 0) / max[k] * 100}%`}))))),
-        h("div",{class:"cl-score"}, h("b",{}, r.index ? r.index.toFixed(1) + "×" : "—"), h("span",{}, "usual engagement"),
+        h("div",{class:"cl-score", title:explainIndex(r)}, h("b",{}, r.index ? r.index.toFixed(1) + "×" : "—"), h("span",{}, "vs a usual post ⓘ"),
           r.winner ? h("span",{class:"pill ok"}, "Winner") : null));
     };
     // newest-first lists are grouped by month, with a one-line summary of each
@@ -196,6 +208,7 @@ function contentLog(scored){
   const winBtn = h("button",{class:"fchip cl-wf", type:"button", "aria-pressed":String(!!S.clWinners), onclick:() => { S.clWinners = !S.clWinners; winBtn.setAttribute("aria-pressed", String(S.clWinners)); draw(); }}, "Winners only");
   box.append(h("div",{class:"card-h"}, h("div",{}, h("div",{class:"lbl"},"Every post"), h("h3",{},"Content log")), count),
     h("div",{class:"cl-tools"}, q, sortSeg, winBtn),
+    h("p",{class:"cl-what small"}, h("b",{},"What the × means: "), "how many times the engagement of a usual post (the middle one from the 30 days before) it got. Engagement counts likes, comments twice, shares and saves three times. Hover a number to see the math."),
     h("div",{class:"cl-key small muted"}, h("span",{class:"cl-sw win"}), "Winner (1.5× a usual post or more)", h("span",{class:"cl-sw mid"}), "Above usual", h("span",{class:"cl-sw low"}), "Below usual", " · Click a post to see or edit its numbers"),
     body);
   if (!scored.length) return null;
@@ -260,7 +273,7 @@ export function viewFunnel(){
   const pickCard = r => h("article",{class:"nl-card" + (picked.includes(r.c.id) ? " in" : "")},
     h("div",{class:"nl-top"}, icon(PLATFORMS[r.p].icon, 15), h("span",{}, `${r.p} · ${fmtShort(r.date)}`), bothWon.has(r.c.id) ? h("span",{class:"nl-both"},"⭐ Won on both") : null),
     h("button",{class:"nl-title", type:"button", onclick:() => openPerf(r.c.id)}, r.c.title),
-    h("div",{class:"nl-big"}, h("b",{}, times(r)), h("span",{}, "the engagement of a usual post")),
+    h("div",{class:"nl-big", title:explainIndex(r)}, h("b",{}, times(r)), h("span",{}, "the engagement of a usual post ⓘ")),
     h("div",{class:"nl-stats"}, ...[["likes","likes"],["comments","comments"],["shares","shares"],["views","views"]].filter(([k]) => r.m?.[k] != null).map(([k, l]) => h("span",{}, h("b",{}, r.m[k].toLocaleString("en-US")), " " + l))),
     issue && canPick(issue) ? (picked.includes(r.c.id)
       ? h("button",{class:"btn sm nl-btn in", type:"button", onclick:() => pickFor(issue, r.c.id, false)},"✓ In the newsletter")
