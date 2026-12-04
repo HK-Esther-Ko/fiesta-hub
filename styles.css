@@ -765,32 +765,56 @@ a.mt-link:hover{border-color:var(--accent)}
 .db-tbl .num{text-align:right; font-variant-numeric:tabular-nums}
 .db-tbl tbody tr{cursor:pointer} .db-tbl tbody tr:hover td{background:var(--sunken)}
 .db-t1{max-width:340px; overflow:hidden; text-overflow:ellipsis; font-weight:600}
-.db-res{text-align:right; font-weight:700; color:var(--muted); cursor:help} .db-res.win{color:var(--ok)}
+.db-res{text-align:right}
 @media (max-width:900px){ .db-grid{grid-template-columns:minmax(0,1fr)} .db-def{margin-left:0; width:100%} }
 
-/* the sheet: a plain grid like the spreadsheet; white cells are editable */
+/* the sheet: the tracker, readable; numbers look like text until you click them */
 .sheet{display:flex; flex-direction:column}
-.sh-tools{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 14px}
+.sh-tools{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 16px}
 .sh-tools input{width:240px}
-.cl-wf[aria-pressed="false"]{text-decoration:none; opacity:.7} .cl-wf[aria-pressed="true"]{border-color:var(--ok); color:var(--ok)}
-.sh-scroll{overflow:auto; max-height:calc(100vh - 260px); border-top:1px solid var(--line)}
-.sh-tbl{border-collapse:separate; border-spacing:0; font-size:12.5px; min-width:100%}
-.sh-tbl th{position:sticky; top:0; z-index:2; background:var(--sunken); font-weight:700; color:var(--muted); text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); border-right:1px solid var(--line); white-space:nowrap}
-.sh-tbl td{padding:0 8px; height:32px; border-bottom:1px solid var(--line); border-right:1px solid var(--line); white-space:nowrap; background:var(--sunken)}
-.sh-tbl td.ed{padding:0; background:var(--surface)}
-.sh-tbl .num{text-align:right; font-variant-numeric:tabular-nums}
-.sh-tbl td.na{background:repeating-linear-gradient(135deg, var(--sunken) 0 4px, transparent 4px 8px)}
-.sh-tbl th:nth-child(4),.sh-tbl td:nth-child(4){position:sticky; left:0; z-index:1}
-.sh-tbl th:nth-child(4){z-index:3}
-.sh-post{max-width:280px; overflow:hidden; text-overflow:ellipsis} .sh-post .link{font-weight:600; font-size:12.5px; color:var(--ink); padding:0}
-.sh-post .link:hover{color:var(--accent)}
-.sh-in,.sh-sel{all:unset; box-sizing:border-box; width:100%; height:32px; padding:0 8px; font:inherit; font-size:12.5px; text-align:inherit; cursor:text}
-.sh-in{min-width:70px} .sh-sel{min-width:130px; cursor:pointer}
-.sh-in:focus,.sh-sel:focus{box-shadow:inset 0 0 0 2px var(--accent); background:var(--surface)}
-.sh-date{font-variant-numeric:tabular-nums}
-.sh-tbl tr.win td:not(.ed){background:color-mix(in srgb, var(--ok) 10%, var(--sunken))}
-.sh-win{font-weight:800; color:var(--ok)}
-
+.sh-chip[aria-pressed="false"]{text-decoration:none; opacity:.75} .sh-chip[aria-pressed="true"]{border-color:var(--ink); background:var(--ink); color:var(--surface)}
+.sh-hint{margin-left:auto; font-size:12.5px; color:var(--muted)}
+.sh-scroll{overflow:auto; max-height:calc(100vh - 250px); border-top:1px solid var(--line)}
+.sh-tbl{width:100%; border-collapse:collapse; font-size:13.5px}
+.sh-tbl.wide{min-width:1400px}
+.sh-tbl th{position:sticky; top:0; z-index:2; background:var(--surface); text-align:left; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:10px 10px; border-bottom:1px solid var(--line); white-space:nowrap}
+.sh-tbl td{padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle}
+.sh-tbl th:first-child,.sh-tbl td:first-child{padding-left:16px} .sh-tbl th:last-child,.sh-tbl td:last-child{padding-right:16px}
+.sh-tbl .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+.sh-month td{background:var(--sunken); padding:8px 16px}
+.sh-month b{font-size:13.5px; margin-right:10px} .sh-month span{font-size:12px; color:var(--muted)}
+.sh-tbl tr.win td{background:color-mix(in srgb, var(--ok) 6%, var(--surface))}
+.sh-date{white-space:nowrap; color:var(--muted); font-variant-numeric:tabular-nums}
+.sh-post{min-width:260px; max-width:440px}
+.sh-title{all:unset; cursor:pointer; display:flex; gap:6px; align-items:flex-start; font-weight:700; line-height:1.35}
+.sh-title .ic{margin-top:3px; color:var(--muted); flex:none} .sh-title:hover{color:var(--accent)} .sh-title:focus-visible{outline:2px solid var(--accent)}
+.sh-title span{display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.sh-sub{display:block; font-size:12px; color:var(--muted); margin:1px 0 0 19px}
+.sh-tbl td.ed{padding:3px 4px}
+.sh-tbl input.sh-in,.sh-tbl select.sh-sel{all:unset; box-sizing:border-box; width:100%; min-width:64px; height:30px; padding:0 6px; border-radius:6px; font:inherit; font-size:13.5px; text-align:inherit; cursor:text}
+.sh-tbl input.sh-in{font-variant-numeric:tabular-nums} .sh-tbl select.sh-sel{min-width:140px; cursor:pointer; text-align:left}
+.sh-tbl input.sh-in::placeholder{color:var(--muted)}
+.sh-tbl input.sh-in:hover,.sh-tbl select.sh-sel:hover{box-shadow:inset 0 0 0 1px var(--line); background:var(--surface)}
+.sh-tbl input.sh-in:focus,.sh-tbl select.sh-sel:focus{box-shadow:inset 0 0 0 2px var(--accent); background:var(--surface)}
+.sh-tbl td.na{color:var(--muted)}
+.sh-res{white-space:nowrap}
+.sh-foot{margin:0; padding:12px 16px 14px; font-size:12.5px; color:var(--muted); line-height:1.45; border-top:1px solid var(--line)} .sh-foot b{color:var(--ink)}
+/* result in words: Winner (green), Above usual (amber), Below usual (grey) */
+.res{display:inline-flex; align-items:baseline; gap:2px; font-size:12px; font-weight:700; padding:2px 9px; border-radius:999px; white-space:nowrap; cursor:help}
+.res small{font-weight:600; opacity:.8}
+.res.win{color:var(--ok); background:color-mix(in srgb, var(--ok) 13%, var(--surface))}
+.res.mid{color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, var(--surface))}
+.res.low,.res.none{color:var(--muted); background:var(--sunken)}
+/* tabs with the two filters and the ⋯ menu on the same line */
+.an-tabs{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--line)}
+.an-tabs .tabs{border-bottom:0}
+.an-filters{display:flex; align-items:center; gap:8px; padding-bottom:6px}
+.an-sel{width:auto; padding:6px 30px 6px 10px; font-size:13px; font-weight:600; border-radius:9px}
+.an-more-wrap{position:relative}
+.an-more{width:34px; height:34px; font-size:18px; line-height:1}
+.an-menu{position:absolute; right:0; top:calc(100% + 6px); z-index:10; min-width:200px; background:var(--surface); border-radius:12px; box-shadow:var(--shadow-lg); padding:6px; display:flex; flex-direction:column}
+.an-menu button{all:unset; cursor:pointer; padding:8px 10px; border-radius:8px; font-size:13.5px; font-weight:600}
+.an-menu button:hover,.an-menu button:focus-visible{background:var(--sunken)}
 /* newsletter picks */
 .nl{padding-bottom:6px}
 .nl-head{display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding:18px 20px 12px}

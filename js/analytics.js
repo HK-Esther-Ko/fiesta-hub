@@ -1,6 +1,6 @@
 // Analytics: the content funnel (js/funnel.js) and the monthly Instagram account totals, entered by hand once a month.
 import { S, db, h, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
-import { viewFunnel, viewSheet, viewNewsletterPicks, postMonthCharts } from "./funnel.js";
+import { viewFunnel, viewSheet, viewNewsletterPicks, postMonthCharts, filterBar, funnelRows } from "./funnel.js";
 
 export const METRICS = [
   ["igNewFollowers","New followers","Insights → Followers → follows minus unfollows for the month"],
@@ -69,10 +69,11 @@ function viewAnalytics(){
   const tabs = h("div",{class:"tabs"}, ...AN_TABS.map(([k, l]) =>
     h("button",{class:"tab", type:"button", "aria-selected":String(k === tab), onclick:() => { S.anTab = k; renderMain(); }}, l)));
   const head = h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"How our Instagram and LinkedIn posts are doing, which ones won, and what to do more of.")));
-  if (tab === "dashboard") return [head, tabs, ...viewFunnel()];
-  if (tab === "sheet") return [head, tabs, ...viewSheet()];
-  if (tab === "picks") return [head, tabs, ...viewNewsletterPicks()];
-  return [head, tabs, postMonthCharts(), ...viewMonthly()];
+  const top = tab === "picks" || tab === "monthly" ? tabs : h("div",{class:"an-tabs"}, tabs, filterBar(funnelRows()));
+  if (tab === "dashboard") return [head, top, ...viewFunnel()];
+  if (tab === "sheet") return [head, top, ...viewSheet()];
+  if (tab === "picks") return [head, top, ...viewNewsletterPicks()];
+  return [head, top, postMonthCharts(), ...viewMonthly()];
 }
 function viewMonthly(){
   const rows = kpiRows();

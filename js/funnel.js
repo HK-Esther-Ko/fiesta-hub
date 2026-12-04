@@ -144,23 +144,34 @@ function crossPosts(rows){
   for (const r of rows) if (r.score != null){ if (!by.has(r.c.id)) by.set(r.c.id, {c:r.c, date:r.date}); by.get(r.c.id)[r.p] = r; }
   return [...by.values()].filter(x => TRACKED.every(p => x[p]));
 }
-export const verdict = r => r.winner ? ["win", "Winner"] : r.index != null ? ["", `${r.index.toFixed(1)}×`] : ["", "—"];
+export const verdict = r => r.winner ? ["win", "Winner"] : r.index == null ? ["none", "—"] : r.index >= 1 ? ["mid", "Above usual"] : ["low", "Below usual"];
+const resultPill = r => { const [tone, label] = verdict(r); return h("span",{class:"res " + tone, title:explainIndex(r)}, label, r.index ? h("small",{}, ` ${r.index.toFixed(1)}×`) : null); };
 /* ---------- the page ---------- */
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-const PERIODS = [["30","30 days"],["90","90 days"],["year","This year"],["all","All"]];
+const PERIODS = [["30","Last 30 days"],["90","Last 90 days"],["year","This year"],["all","All time"]];
 // "more than usual": how a post's engagement compares with the middle post of its platform's last 30 days
 const times = r => r.index ? `${r.index.toFixed(1)}×` : "—";
 // period and platform filters shared by both tabs
-function filterBar(rows){
-  const plat = S.fnPlat, period = S.fnPeriod;
-  const seg = (list, cur, set) => h("div",{class:"seg"}, ...list.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === cur), onclick:() => { set(k); renderMain(); }}, l)));
-  return h("div",{class:"spread fn-bar-top"}, h("div",{class:"row"}, seg([["all","Instagram + LinkedIn"], ...TRACKED.map(p => [p, p])], plat, v => { S.fnPlat = v; }), seg(PERIODS, period, v => { S.fnPeriod = v; })),
-    h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => downloadCsv(rows)},"Download for Excel"),
-      isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:openImport},"Import tracker") : null, isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:openSettings},"Rules & tags") : null));
+export function filterBar(rows){
+  normalizeFilters();
+  const pick = (id, list, cur, set) => { const el = select(id, list, cur); el.className = "an-sel"; el.onchange = () => { set(el.value); renderMain(); }; return el; };
+  const menu = h("div",{class:"an-menu", hidden:true},
+    h("button",{type:"button", onclick:() => { menu.hidden = true; downloadCsv(rows); }},"Download for Excel"),
+    isAdmin() ? h("button",{type:"button", onclick:() => { menu.hidden = true; openImport(); }},"Import a tracker file") : null,
+    isAdmin() ? h("button",{type:"button", onclick:() => { menu.hidden = true; openSettings(); }},"Rules & tags") : null);
+  const more = h("button",{class:"icon-btn an-more", type:"button", "aria-label":"More", onclick:ev => { ev.stopPropagation(); menu.hidden = !menu.hidden;
+    if (!menu.hidden) setTimeout(() => document.addEventListener("click", () => { menu.hidden = true; }, {once:true}), 0); }}, "⋯");
+  return h("div",{class:"an-filters"},
+    pick("an-plat", [["all","All platforms"], ...TRACKED.map(p => [p, p])], S.fnPlat, v => { S.fnPlat = v; }),
+    pick("an-period", PERIODS, S.fnPeriod, v => { S.fnPeriod = v; }),
+    h("div",{class:"an-more-wrap"}, more, menu));
 }
-function filtered(){
+function normalizeFilters(){
   if (!["all", ...TRACKED].includes(S.fnPlat)) S.fnPlat = "all";
   if (!PERIODS.some(([k]) => k === S.fnPeriod)) S.fnPeriod = "year";
+}
+function filtered(){
+  normalizeFilters();
   const from = S.fnPeriod === "all" ? "" : S.fnPeriod === "year" ? today().slice(0, 4) + "-01-01" : ymd(addDays(parse(today()), -+S.fnPeriod));
   const all = funnelRows(), rows = all.filter(r => (S.fnPlat === "all" || r.p === S.fnPlat) && r.date >= from);
   return {all, rows, scored:rows.filter(r => r.score != null)};
@@ -203,7 +214,6 @@ export function viewFunnel(){
   const fans = [...fanCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
   const toSheet = () => { S.anTab = "sheet"; renderMain(); };
   return [
-    filterBar(rows),
     h("div",{class:"db-sum"}, h("b",{}, rows.length), " posts · ", h("b",{}, winners.length), ` winner${winners.length === 1 ? "" : "s"} · `, h("b",{}, `${base}%`), " win rate",
       h("span",{class:"db-def"}, "Winner = 1.5× the engagement of a usual post or more")),
     all.length ? h("button",{class:"db-todo", type:"button", onclick:toSheet},
@@ -227,20 +237,22 @@ export function viewFunnel(){
     h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Latest posts"), h("button",{class:"link", type:"button", onclick:toSheet},"Open the full sheet →")),
       recent.length ? h("div",{class:"tbl-scroll"}, h("table",{class:"db-tbl"},
         h("thead",{}, h("tr",{}, ...["Date","Post","Views","Likes","Comments","Shares","Saves",""].map((x, i) => h("th",{class:i > 1 && i < 7 ? "num" : null}, x)))),
-        h("tbody",{}, ...recent.map(r => { const [tone, label] = verdict(r);
+        h("tbody",{}, ...recent.map(r => {
           return h("tr",{onclick:() => openPerf(r.c.id)}, h("td",{class:"muted"}, fmtShort(r.date)), h("td",{class:"db-t1"}, r.c.title),
             ...["views","likes","comments","shares","saves"].map(k => h("td",{class:"num"}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US"))),
-            h("td",{class:"db-res " + tone, title:explainIndex(r)}, label)); }))))
+            h("td",{class:"db-res"}, resultPill(r))); }))))
         : h("div",{class:"empty"},"Posts with numbers show up here."))
   ];
 }
 
-/* ---------- Sheet: the raw tracker, editable in place ---------- */
-// every post on every tracked platform, one line each, all the spreadsheet's columns; owners and admins type straight in
-const SHEET_NUMS = [["views24","Views 24h"],["views","Views 7d"],["followers","Followers"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"],["clicks","Clicks"]];
+/* ---------- Sheet: the tracker, readable, editable in place ---------- */
+// one line per post per platform, grouped by month. The main columns show by default; "All columns" adds the
+// rest of the spreadsheet (24-hour views, followers, clicks, tags, link). Owners and admins click a number to type.
+const SHEET_MAIN = [["views","Views"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"]];
+const SHEET_MORE = [["views24","Views 24h"],["followers","Followers"],["clicks","Clicks"]];
 setHoldRender(() => S.view === "analytics" && !!document.activeElement?.closest?.(".sheet"));
 export function viewSheet(){
-  const {rows} = filtered(), cfg = funnelCfg();
+  const {rows} = filtered(), cfg = funnelCfg(), wide = !!S.shAll;
   const term = (S.clQuery || "").toLowerCase();
   const list = rows.filter(r => (!S.clWinners || r.winner) && (!term || [r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.format, r.p].join(" ").toLowerCase().includes(term)))
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -248,39 +260,52 @@ export function viewSheet(){
   const save = async (r, patch) => { try{ await db.collection("content").doc(r.c.id).update({...patch, updatedAt:new Date().toISOString()}); }catch(e){ toast(dbErr(e)); } };
   const numCell = (r, k) => {
     const v = r.m?.[k];
-    if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na"},"");
-    if (!canEdit(r.c)) return h("td",{class:"num"}, v == null ? "" : v.toLocaleString("en-US"));
-    const i = h("input",{class:"sh-in", inputmode:"numeric", "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : String(v);
+    if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na", title:"LinkedIn doesn't show saves"},"");
+    if (!canEdit(r.c)) return h("td",{class:"num"}, v == null ? "—" : v.toLocaleString("en-US"));
+    const i = h("input",{class:"sh-in", inputmode:"numeric", placeholder:"—", "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : v.toLocaleString("en-US");
+    i.onfocus = () => { i.value = v == null ? "" : String(v); i.select(); };
     i.onchange = () => { const t = i.value.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; }
       save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}); };
     return h("td",{class:"num ed"}, i);
   };
   const tagCell = (r, key, opts) => {
     if (!canEdit(r.c)) return h("td",{}, r.c[key] || "");
-    const sel = select(null, [["",""], ...opts.map(x => [x, x])], r.c[key] || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${key} for ${r.c.title}`);
+    const sel = select(null, [["","—"], ...opts.map(x => [x, x])], r.c[key] || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${key} for ${r.c.title}`);
     sel.onchange = () => save(r, {[key]:sel.value});
     return h("td",{class:"ed"}, sel);
   };
-  const q = input("sh-q", S.clQuery || "", {placeholder:"Search…", "aria-label":"Search the sheet"});
+  const q = input("sh-q", S.clQuery || "", {placeholder:"Search posts…", "aria-label":"Search the sheet"});
   q.onchange = () => { S.clQuery = q.value; renderMain(); };
-  const winBtn = h("button",{class:"fchip cl-wf", type:"button", "aria-pressed":String(!!S.clWinners), onclick:() => { S.clWinners = !S.clWinners; renderMain(); }}, "Winners only");
-  const cols = ["Date","Channel","Format","Post","Pillar","Hook","Call to action", ...SHEET_NUMS.map(([, l]) => l), "×","Winner","Link"];
-  const table = h("table",{class:"sh-tbl"},
-    h("thead",{}, h("tr",{}, ...cols.map((c, i) => h("th",{class:(i >= 7 && i < 7 + SHEET_NUMS.length) || c === "×" ? "num" : null}, c)))),
-    h("tbody",{}, ...list.map(r => { const [tone] = verdict(r), link = safeUrl(r.c.postUrls?.[r.p]);
-      return h("tr",{class:tone === "win" ? "win" : null},
-        h("td",{class:"sh-date"}, r.date), h("td",{}, r.p), h("td",{}, r.c.format || ""),
-        h("td",{class:"sh-post"}, h("button",{class:"link", type:"button", onclick:() => openPerf(r.c.id)}, r.c.title)),
-        tagCell(r, "pillar", cfg.pillars), tagCell(r, "hook", cfg.hooks), tagCell(r, "cta", cfg.ctas),
-        ...SHEET_NUMS.map(([k]) => numCell(r, k)),
-        h("td",{class:"num", title:explainIndex(r)}, r.index ? r.index.toFixed(2) : ""), h("td",{class:"sh-win"}, r.winner ? "WINNER" : ""),
-        h("td",{}, link ? h("a",{href:link, target:"_blank", rel:"noopener"},"Open ↗") : "")); })));
+  const chip = (label, on, flip) => h("button",{class:"fchip sh-chip", type:"button", "aria-pressed":String(on), onclick:() => { flip(); renderMain(); }}, label);
+  const head = ["Date","Post", ...SHEET_MAIN.map(([, l]) => l), "Result", ...(wide ? [...SHEET_MORE.map(([, l]) => l), "Pillar","Hook","Call to action","Link"] : [])];
+  const numCols = new Set([...SHEET_MAIN, ...SHEET_MORE].map(([, l]) => l));
+  const body = [];
+  let month = "";
+  for (const r of list){
+    if (r.date.slice(0, 7) !== month){ month = r.date.slice(0, 7);
+      const inMonth = list.filter(x => x.date.slice(0, 7) === month), w = inMonth.filter(x => x.winner).length;
+      body.push(h("tr",{class:"sh-month"}, h("td",{colspan:String(head.length)}, h("b",{}, parse(month + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})),
+        h("span",{}, `${inMonth.length} post${inMonth.length === 1 ? "" : "s"} · ${w} winner${w === 1 ? "" : "s"}`)))); }
+    const link = safeUrl(r.c.postUrls?.[r.p]);
+    body.push(h("tr",{class:r.winner ? "win" : null},
+      h("td",{class:"sh-date"}, fmtShort(r.date)),
+      h("td",{class:"sh-post"}, h("button",{class:"sh-title", type:"button", title:"Open the post's numbers", onclick:() => openPerf(r.c.id)}, icon(PLATFORMS[r.p].icon, 13), h("span",{}, r.c.title)),
+        h("span",{class:"sh-sub"}, [r.c.format, r.c.pillar].filter(Boolean).join(" · "))),
+      ...SHEET_MAIN.map(([k]) => numCell(r, k)),
+      h("td",{class:"sh-res"}, resultPill(r)),
+      ...(wide ? [...SHEET_MORE.map(([k]) => numCell(r, k)), tagCell(r, "pillar", cfg.pillars), tagCell(r, "hook", cfg.hooks), tagCell(r, "cta", cfg.ctas),
+        h("td",{}, link ? h("a",{href:link, target:"_blank", rel:"noopener"},"Open ↗") : "—")] : [])));
+  }
   const box = h("section",{class:"card sheet"},
-    h("div",{class:"sh-tools"}, q, winBtn, h("span",{class:"small muted"}, `${list.length} rows · type in the white cells; it saves when you leave the cell`)),
-    h("div",{class:"sh-scroll"}, table));
+    h("div",{class:"sh-tools"}, q, chip("Winners only", !!S.clWinners, () => { S.clWinners = !S.clWinners; }), chip("All columns", wide, () => { S.shAll = !S.shAll; }),
+      h("span",{class:"sh-hint"}, `${list.length} rows · click a number to type it`)),
+    h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl" + (wide ? " wide" : "")},
+      h("thead",{}, h("tr",{}, ...head.map(c => h("th",{class:numCols.has(c) ? "num" : null}, c)))),
+      h("tbody",{}, ...(body.length ? body : [h("tr",{}, h("td",{colspan:String(head.length), class:"empty"},"Nothing matches."))])))),
+    h("p",{class:"sh-foot"}, h("b",{},"Result: "), "Winner = 1.5× the engagement of a usual post or more (a usual post is the middle one from the 30 days before). Engagement counts likes, comments twice, shares and saves three times. Hover a result for the math."));
   // when the cursor leaves the sheet, catch up on any updates that arrived while typing
   box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
-  return [filterBar(rows), box];
+  return [box];
 }
 
 // posts' views and engagement per month (shown on the Monthly tab, above the account totals)
