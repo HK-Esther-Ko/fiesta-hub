@@ -5,7 +5,7 @@
 //   winner = score ≥ 1.5 × the median score of that platform's posts from the 30 days up to it (or marked by hand)
 // Weights, the bar, the window and the tag lists live in config/funnel and are edited on the page (admins).
 import { S, db, h, icon, isAdmin, realAdmin, renderMain, setHoldRender, releaseRender, parse, ymd, today, addDays, daysUntil, fmtShort, safeUrl, BRANDS, PLATFORMS,
-  posts, ownersFor, normItem, nameOf, toast, dbErr, openDrawer, closeDrawer, field, input, select, textarea } from "./core.js";
+  posts, ownersFor, normItem, nameOf, relTime, toast, dbErr, openDrawer, closeDrawer, field, input, select, textarea } from "./core.js";
 import { openItem } from "./calendar.js";
 
 export const FUNNEL_DEFAULT = {
@@ -21,6 +21,34 @@ export const TRACKED = ["Instagram","LinkedIn"];
 // the tracker sheet's own dropdowns (Settings tab of the Content Funnel Tracker)
 export const REPURPOSE_TO = ["Newsletter","Instagram","YouTube","Newsletter + Instagram","Newsletter + YouTube","All channels"];
 export const REPURPOSE_STATUS = ["Not started","In progress","Scheduled","Published","Skipped"];
+/* ---------- edit history ---------- */
+// Anyone on the team can fix any post's tracker cells; every change is written to the edits collection
+// (who, which post and cell, old → new, when), like a spreadsheet's edit history.
+const showVal = v => v == null || v === "" ? "empty" : typeof v === "boolean" ? (v ? "ticked" : "unticked") : typeof v === "number" ? v.toLocaleString("en-US") : String(v);
+export async function logEdit(c, platform, label, from, to){
+  if ((from ?? "") === (to ?? "")) return;
+  try{ await db.collection("edits").add({postId:c.id, title:c.title || "", platform:platform || "", field:label,
+    from:from ?? null, to:to ?? null, by:S.meId || "", at:new Date().toISOString()}); }catch(e){ console.warn(e); }
+}
+const editsFor = (postId, platform) => (S.edits || []).filter(e => e.postId === postId && (!platform || !e.platform || e.platform === platform));
+// "Kate · 2h ago (was 340)", for a cell's hover
+export function lastEditTip(postId, platform, label){
+  const e = (S.edits || []).find(x => x.postId === postId && x.field === label && (!platform || x.platform === platform));
+  return e ? `Last changed by ${nameOf(e.by)} · ${relTime(e.at)} (was ${showVal(e.from)})` : null;
+}
+const editLine = (e, withPost) => h("li",{class:"hist-li"},
+  h("span",{class:"hist-who"}, nameOf(e.by)), " changed ", h("b",{}, e.field),
+  withPost ? [" on ", h("button",{class:"link", type:"button", onclick:() => { if (S.content.some(x => x.id === e.postId)) openPerf(e.postId); }}, e.title || "a post")] : null,
+  e.platform && e.platform !== "Newsletter" ? h("span",{class:"muted"}, ` (${e.platform})`) : null,
+  h("span",{class:"hist-ch"}, h("s",{}, showVal(e.from)), " → ", h("b",{}, showVal(e.to))), h("span",{class:"hist-at"}, relTime(e.at)));
+export function openHistory(){
+  const list = (S.edits || []).slice(0, 200);
+  openDrawer("Edit history", [
+    h("p",{class:"small muted", style:"margin:0"},"Every change made on the Sheet, a post's numbers or the newsletter numbers, newest first. Changes made by the automatic Instagram sync aren't listed."),
+    list.length ? h("ul",{class:"hist"}, ...list.map(e => editLine(e, true))) : h("div",{class:"empty"},"No changes yet.")
+  ]);
+}
+
 const FIELDS = [["views24","Views at 24 hours"],["views","Views at 7 days"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"],["clicks","Link clicks"],["followers","Followers that day"]];
 const fieldsFor = p => FIELDS.filter(([k]) => k !== "saves" || p === "Instagram");
 export const hasWeek = m => m && ["likes","comments","shares"].some(k => typeof m[k] === "number");
@@ -140,13 +168,21 @@ export function openPerf(id){
           m.recordedAt = new Date().toISOString(); perf[b.p] = m; perfWinner[b.p] = b.win.checked;
         }
         if (realAdmin() && S.preview){ closeDrawer(); toast("Preview: nothing was saved."); return; }
+        const tagsNow = {"Content pillar":[c.pillar, pillar.value], Hook:[c.hook, hook.value], "Call to action":[c.cta, cta.value], "Founder featured":[c.founder, founder.value.trim()],
+          "Event date":[c.eventDate, eventDate.value], "Repurpose to":[c.repurposeTo, repTo.value], "Repurpose status":[c.repurposeStatus, repSt.value], Notes:[c.learned, learn.value.trim()]};
         try{
           await db.collection("content").doc(id).update({perf, perfWinner,
             pillar:pillar.value, hook:hook.value, cta:cta.value, founder:founder.value.trim(),
             eventDate:eventDate.value, repurposeTo:repTo.value, repurposeStatus:repSt.value, learned:learn.value.trim(), updatedAt:new Date().toISOString()});
+          for (const b of boxes){ const old = c.perf?.[b.p] || {};
+            for (const [k, l] of fieldsFor(b.p)) await logEdit(c, b.p, l, old[k] ?? null, perf[b.p][k]);
+            await logEdit(c, b.p, "Mark winner", !!c.perfWinner?.[b.p], perfWinner[b.p]); }
+          for (const [l, [a, b]] of Object.entries(tagsNow)) await logEdit(c, "", l, a || "", b || "");
           closeDrawer(); toast("Numbers saved.");
         }catch(e){ msg.textContent = dbErr(e); }
-      }},"Save numbers")), msg
+      }},"Save numbers")), msg,
+    editsFor(id).length ? h("details",{class:"hist-box"}, h("summary",{}, `History · ${editsFor(id).length} change${editsFor(id).length === 1 ? "" : "s"}`),
+      h("ul",{class:"hist"}, ...editsFor(id).slice(0, 30).map(e => editLine(e, false)))) : null
   ]);
 }
 // shown inside a post's drawer
@@ -300,14 +336,18 @@ export function viewSheet(){
   const term = (S.clQuery || "").toLowerCase();
   const list = rows.filter(r => (!S.clWinners || r.winner) && (!term || [r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.format, r.p].join(" ").toLowerCase().includes(term)))
     .sort((a, b) => b.date.localeCompare(a.date));
-  const canEdit = c => isAdmin() || ownersFor(c).includes(S.meId);
+  const canEdit = () => !!S.access;   // anyone on the team; each change is in the edit history
   // every edit saves on its own; the cell flashes green so it's clear it went through
-  const save = async (r, patch, el) => {
+  // log = [cell label, old value, new value, platform-specific?] for the edit history
+  const save = async (r, patch, el, log) => {
     const td = el?.closest("td");
     try{ await db.collection("content").doc(r.c.id).update({...patch, updatedAt:new Date().toISOString()});
-      if (td){ td.classList.remove("saved"); void td.offsetWidth; td.classList.add("saved"); } }
+      if (td){ td.classList.remove("saved"); void td.offsetWidth; td.classList.add("saved"); }
+      if (log) logEdit(r.c, log[3] === false ? "" : r.p, log[0], log[1], log[2]); }
     catch(e){ toast(dbErr(e)); }
   };
+  const tip = (td, r, label, perPlatform = true) => { const t = lastEditTip(r.c.id, perPlatform ? r.p : null, label); if (t){ td.title = t; td.classList.add("edited"); } return td; };
+  const LABEL = Object.fromEntries(FIELDS);
   const numCell = (r, k) => {
     const v = r.m?.[k];
     if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na", title:"LinkedIn doesn't show saves"},"");
@@ -315,41 +355,42 @@ export function viewSheet(){
     const i = h("input",{class:"sh-in", inputmode:"numeric", placeholder:"—", "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : v.toLocaleString("en-US");
     i.onfocus = () => { i.value = v == null ? "" : String(v); i.select(); };
     i.onchange = () => { const t = i.value.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; }
-      save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}, i); };
-    return h("td",{class:"num ed"}, i);
+      save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}, i, [LABEL[k], v ?? null, t === "" ? null : +t]); };
+    return tip(h("td",{class:"num ed"}, i), r, LABEL[k]);
   };
   const tagCell = (r, key, opts) => {
     if (!canEdit(r.c)) return h("td",{}, r.c[key] || "");
     const sel = select(null, [["","—"], ...opts.map(x => [x, x])], r.c[key] || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${key} for ${r.c.title}`);
-    sel.onchange = () => save(r, {[key]:sel.value}, sel);
-    return h("td",{class:"ed"}, sel);
+    const label = {pillar:"Content pillar", hook:"Hook", cta:"Call to action"}[key];
+    sel.onchange = () => save(r, {[key]:sel.value}, sel, [label, r.c[key] || "", sel.value, false]);
+    return tip(h("td",{class:"ed"}, sel), r, label, false);
   };
   // free text: saved when the box loses focus; an emptied box clears the field
   const textCell = (r, value, label, patchOf, opts = {}) => {
     if (!canEdit(r.c)) return h("td",{class:opts.cls || null}, opts.show ? opts.show(value) : value || "");
     const i = h("input",{class:"sh-in sh-tx" + (opts.wide ? " wide" : ""), type:opts.type || "text", placeholder:"—", "aria-label":`${label} for ${r.c.title}`}); i.value = value || "";
-    i.onchange = () => { const v = i.value.trim(); if (opts.check && v && !opts.check(v)){ i.value = value || ""; toast(opts.bad); return; } save(r, patchOf(v), i); };
-    return h("td",{class:"ed"}, i);
+    i.onchange = () => { const v = i.value.trim(); if (opts.check && v && !opts.check(v)){ i.value = value || ""; toast(opts.bad); return; } save(r, patchOf(v), i, [label, value || "", v, !!opts.perPlatform]); };
+    return tip(h("td",{class:"ed"}, i), r, label, !!opts.perPlatform);
   };
-  const listCell = (r, value, label, opts, patchOf) => {
+  const listCell = (r, value, label, opts, patchOf, perPlatform) => {
     if (!canEdit(r.c)) return h("td",{}, value || "");
     const sel = select(null, [["","—"], ...[...new Set([...opts, ...(value ? [value] : [])])].map(x => [x, x])], value || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${label} for ${r.c.title}`);
-    sel.onchange = () => save(r, patchOf(sel.value), sel);
-    return h("td",{class:"ed"}, sel);
+    sel.onchange = () => save(r, patchOf(sel.value), sel, [label, value || "", sel.value, !!perPlatform]);
+    return tip(h("td",{class:"ed"}, sel), r, label, !!perPlatform);
   };
   const winCell = r => {
     const on = !!r.c.perfWinner?.[r.p];
     if (!canEdit(r.c)) return h("td",{class:"ctr"}, on ? "✓" : "");
     const cb = h("input",{type:"checkbox", class:"sh-cb", "aria-label":`Count ${r.c.title} as a winner`}); cb.checked = on;
-    cb.onchange = () => save(r, {perfWinner:{[r.p]:cb.checked}}, cb);
-    return h("td",{class:"ed ctr", title:"Count it as a winner even if the score is lower"}, cb);
+    cb.onchange = () => save(r, {perfWinner:{[r.p]:cb.checked}}, cb, ["Mark winner", on, cb.checked]);
+    return tip(h("td",{class:"ed ctr", title:"Count it as a winner even if the score is lower"}, cb), r, "Mark winner");
   };
   const tail = r => [
-    listCell(r, r.c.formats?.[r.p] || r.c.format, "Format", PLATFORMS[r.p].formats, v => v ? {formats:{[r.p]:v}} : {}),
-    textCell(r, r.c.founder, "Founder", v => ({founder:v})),
+    listCell(r, r.c.formats?.[r.p] || r.c.format, "Format", PLATFORMS[r.p].formats, v => v ? {formats:{[r.p]:v}} : {}, true),
+    textCell(r, r.c.founder, "Founder featured", v => ({founder:v})),
     textCell(r, r.c.eventDate, "Event date", v => ({eventDate:v}), {type:"date", show:v => v ? fmtShort(v) : ""}),
     tagCell(r, "pillar", cfg.pillars), tagCell(r, "hook", cfg.hooks), tagCell(r, "cta", cfg.ctas),
-    textCell(r, r.c.postUrls?.[r.p], "Link", v => ({postUrls:{[r.p]:v}}), {wide:true, check:v => !!safeUrl(v), bad:"Paste the full link (https://…).",
+    textCell(r, r.c.postUrls?.[r.p], "Link", v => ({postUrls:{[r.p]:v}}), {wide:true, perPlatform:true, check:v => !!safeUrl(v), bad:"Paste the full link (https://…).",
       show:v => safeUrl(v) ? h("a",{href:safeUrl(v), target:"_blank", rel:"noopener"},"Open ↗") : "—"}),
     winCell(r),
     listCell(r, r.c.repurposeTo, "Repurpose to", REPURPOSE_TO, v => ({repurposeTo:v})),
@@ -379,11 +420,11 @@ export function viewSheet(){
   const box = h("section",{class:"card sheet"},
     h("div",{class:"sh-tools"}, q, chip("Winners only", !!S.clWinners, () => { S.clWinners = !S.clWinners; }), chip("All columns", wide, () => { S.shAll = !S.shAll; }),
       h("span",{class:"sh-hint"}, `${list.length} rows`),
-      isAdmin() ? h("button",{class:"btn sm", type:"button", title:"Add a post that's already live (it also goes on the calendar)", onclick:() => openItem(null, today())},"+ New post") : null),
+      h("button",{class:"btn sm", type:"button", title:"Who changed what, newest first", onclick:openHistory},"History")),
     h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl" + (wide ? " wide" : "")},
       h("thead",{}, h("tr",{}, ...head.map(c => h("th",{class:numCols.has(c) ? "num" : null, title:SHEET_TIPS[c] || null}, c)))),
       h("tbody",{}, ...(body.length ? body : [h("tr",{}, h("td",{colspan:String(head.length), class:"empty"},"Nothing matches."))])))),
-    h("p",{class:"sh-foot"}, h("b",{},"Editing: "), "click any cell on your own posts and type; it saves when you leave the cell (it flashes green). ",
+    h("p",{class:"sh-foot"}, h("b",{},"Editing: "), "click any cell and type; it saves when you leave the cell (it flashes green). Every change is kept in History; hover a cell to see who changed it last. Posts come in from the calendar (and the Instagram sync). ",
       wide ? null : "Turn on All columns for format, event date, pillar, link, repurpose and notes. ", "The Google Sheet copies this every 5 minutes.",
       h("br",{}), h("b",{},"Result: "), "Winner = 1.5× the engagement of a usual post or more (a usual post is the middle one from the 30 days before). Engagement counts likes, comments twice, shares and saves three times. Hover a result for the math."));
   // when the cursor leaves the sheet, catch up on any updates that arrived while typing
@@ -440,15 +481,20 @@ function newsletterNumbers(){
   const rate = (a, b) => a != null && b ? `${(a / b * 100).toFixed(1)}%` : "—";
   const cell = (c, k, l, text) => {
     const v = c.nl?.[k];
-    if (!canPick(c)) return h("td",{class:text ? null : "num"}, v == null || v === "" ? "—" : text ? v : v.toLocaleString("en-US"));
+    if (!S.access) return h("td",{class:text ? null : "num"}, v == null || v === "" ? "—" : text ? v : v.toLocaleString("en-US"));
     const i = h("input",{class:"sh-in" + (text ? " sh-tx" : ""), inputmode:text ? null : "numeric", placeholder:"—", "aria-label":`${l}, ${fmtShort(c.publishDate)} newsletter`});
     i.value = v == null ? "" : String(v);
     i.onchange = async () => {
       let t = i.value.trim();
       if (!text){ t = t.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; } }
-      try{ await db.collection("content").doc(c.id).update({nl:{[k]:text ? t : t === "" ? null : +t}, updatedAt:new Date().toISOString()}); }catch(e){ toast(dbErr(e)); }
+      const nv = text ? t : t === "" ? null : +t;
+      try{ await db.collection("content").doc(c.id).update({nl:{[k]:nv}, updatedAt:new Date().toISOString()});
+        const td = i.closest("td"); td.classList.remove("saved"); void td.offsetWidth; td.classList.add("saved");
+        logEdit(c, "Newsletter", l, v ?? null, nv); }catch(e){ toast(dbErr(e)); }
     };
-    return h("td",{class:"ed" + (text ? "" : " num")}, i);
+    const td = h("td",{class:"ed" + (text ? "" : " num")}, i), last = lastEditTip(c.id, "Newsletter", l);
+    if (last){ td.title = last; td.classList.add("edited"); }
+    return td;
   };
   const delivered = c => c.nl?.recipients == null ? null : c.nl.recipients - (c.nl.hardBounces || 0) - (c.nl.softBounces || 0);
   const box = h("section",{class:"card sheet"},

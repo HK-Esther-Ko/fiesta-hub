@@ -38,6 +38,17 @@ service cloud.firestore {
           'perf', 'perfWinner', 'pillar', 'hook', 'cta', 'founder', 'learned', 'features', 'updatedAt',
           'formats', 'eventDate', 'repurposeTo', 'repurposeStatus', 'nl']);
     }
+    // the tracker (Analytics → Sheet / Newsletter numbers): anyone on the team fixes any post's numbers and tags;
+    // every change is also written to /edits so the history shows who changed what
+    match /content/{id} {
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perf', 'perfWinner', 'pillar', 'hook', 'cta', 'founder', 'learned',
+          'formats', 'eventDate', 'repurposeTo', 'repurposeStatus', 'postUrls', 'nl', 'updatedAt']);
+    }
+    // edit history: you add entries in your own name; nobody but admins changes or deletes them
+    match /edits/{id} {
+      allow create: if isMember() && request.resource.data.by == myTeam();
+    }
     // tasks: anyone adds their own; the people on it work on it; admins assign (one or more people) and edit any
     function owners(d) { return d.get('ownerIds', [d.get('ownerId', '')]); }
     match /tasks/{id} {

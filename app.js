@@ -283,6 +283,8 @@ function start(){
   db.collection("messages").orderBy("createdAt", "desc").limit(500).onSnapshot(s => {
     S.messages = s.docs.map(d => ({id:d.id, ...d.data()})).reverse(); renderHeader(); updateThreads(); renderChatPanel();
   }, onErr);
+  // the tracker's edit history (newest first), for the Sheet's hover notes and the History drawer
+  db.collection("edits").orderBy("at", "desc").limit(500).onSnapshot(s => { S.edits = s.docs.map(d => ({id:d.id, ...d.data()})); if (S.view === "analytics") renderMain(); }, onErr);
   db.doc("config/links").onSnapshot(d => { S.links = d.exists ? d.data() : {}; renderMain(); }, onErr);
   db.doc("config/meetings").onSnapshot(d => { S.meetCfg = d.exists ? d.data() : null; moveMeetingToWednesday(); renderMain(); }, onErr);
   db.doc("config/funnel").onSnapshot(d => { S.funnelCfg = d.exists ? d.data() : null; renderHeader(); renderMain(); }, onErr);
