@@ -287,7 +287,12 @@ export function viewFunnel(){
 // other column of the Google Sheet tracker, all editable here (the sheet copies the hub every 5 minutes).
 const SHEET_MAIN = [["views","Views"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"]];
 const SHEET_MORE = [["views24","Views 24h"],["followers","Followers"],["clicks","Clicks"]];
-const SHEET_TAIL = ["Format","Founder","Event date","Pillar","Hook","Call to action","Link","Manual winner","Repurpose to","Repurpose status","Notes"];
+const SHEET_TAIL = ["Format","Founder","Event date","Pillar","Hook","Call to action","Link","Mark winner","Repurpose to","Repurpose status","Notes"];
+// what each header means, shown on hover
+const SHEET_TIPS = {Views:"Views 7 days after it went up", "Views 24h":"Views the day after it went up", Likes:"Likes after 7 days", Comments:"Comments after 7 days",
+  Shares:"Shares after 7 days", Saves:"Saves after 7 days (Instagram only)", Followers:"Account followers on the day you checked", Clicks:"Link clicks after 7 days",
+  Result:"Winner = 1.5× the engagement of a usual post or more", "Event date":"The FIESTA event the post came from",
+  "Mark winner":"Tick to count it as a winner even if the score is lower", "Repurpose to":"Where this post gets reused next", Notes:"What worked or didn't"};
 setHoldRender(() => S.view === "analytics" && !!document.activeElement?.closest?.(".sheet"));  // also the newsletter numbers
 export function viewSheet(){
   const {rows} = filtered(), cfg = funnelCfg(), wide = !!S.shAll;
@@ -295,7 +300,13 @@ export function viewSheet(){
   const list = rows.filter(r => (!S.clWinners || r.winner) && (!term || [r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.format, r.p].join(" ").toLowerCase().includes(term)))
     .sort((a, b) => b.date.localeCompare(a.date));
   const canEdit = c => isAdmin() || ownersFor(c).includes(S.meId);
-  const save = async (r, patch) => { try{ await db.collection("content").doc(r.c.id).update({...patch, updatedAt:new Date().toISOString()}); }catch(e){ toast(dbErr(e)); } };
+  // every edit saves on its own; the cell flashes green so it's clear it went through
+  const save = async (r, patch, el) => {
+    const td = el?.closest("td");
+    try{ await db.collection("content").doc(r.c.id).update({...patch, updatedAt:new Date().toISOString()});
+      if (td){ td.classList.remove("saved"); void td.offsetWidth; td.classList.add("saved"); } }
+    catch(e){ toast(dbErr(e)); }
+  };
   const numCell = (r, k) => {
     const v = r.m?.[k];
     if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na", title:"LinkedIn doesn't show saves"},"");
@@ -303,33 +314,33 @@ export function viewSheet(){
     const i = h("input",{class:"sh-in", inputmode:"numeric", placeholder:"—", "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : v.toLocaleString("en-US");
     i.onfocus = () => { i.value = v == null ? "" : String(v); i.select(); };
     i.onchange = () => { const t = i.value.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; }
-      save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}); };
+      save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}, i); };
     return h("td",{class:"num ed"}, i);
   };
   const tagCell = (r, key, opts) => {
     if (!canEdit(r.c)) return h("td",{}, r.c[key] || "");
     const sel = select(null, [["","—"], ...opts.map(x => [x, x])], r.c[key] || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${key} for ${r.c.title}`);
-    sel.onchange = () => save(r, {[key]:sel.value});
+    sel.onchange = () => save(r, {[key]:sel.value}, sel);
     return h("td",{class:"ed"}, sel);
   };
   // free text: saved when the box loses focus; an emptied box clears the field
   const textCell = (r, value, label, patchOf, opts = {}) => {
     if (!canEdit(r.c)) return h("td",{class:opts.cls || null}, opts.show ? opts.show(value) : value || "");
     const i = h("input",{class:"sh-in sh-tx" + (opts.wide ? " wide" : ""), type:opts.type || "text", placeholder:"—", "aria-label":`${label} for ${r.c.title}`}); i.value = value || "";
-    i.onchange = () => { const v = i.value.trim(); if (opts.check && v && !opts.check(v)){ i.value = value || ""; toast(opts.bad); return; } save(r, patchOf(v)); };
+    i.onchange = () => { const v = i.value.trim(); if (opts.check && v && !opts.check(v)){ i.value = value || ""; toast(opts.bad); return; } save(r, patchOf(v), i); };
     return h("td",{class:"ed"}, i);
   };
   const listCell = (r, value, label, opts, patchOf) => {
     if (!canEdit(r.c)) return h("td",{}, value || "");
     const sel = select(null, [["","—"], ...[...new Set([...opts, ...(value ? [value] : [])])].map(x => [x, x])], value || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${label} for ${r.c.title}`);
-    sel.onchange = () => save(r, patchOf(sel.value));
+    sel.onchange = () => save(r, patchOf(sel.value), sel);
     return h("td",{class:"ed"}, sel);
   };
   const winCell = r => {
     const on = !!r.c.perfWinner?.[r.p];
     if (!canEdit(r.c)) return h("td",{class:"ctr"}, on ? "✓" : "");
     const cb = h("input",{type:"checkbox", class:"sh-cb", "aria-label":`Count ${r.c.title} as a winner`}); cb.checked = on;
-    cb.onchange = () => save(r, {perfWinner:{[r.p]:cb.checked}});
+    cb.onchange = () => save(r, {perfWinner:{[r.p]:cb.checked}}, cb);
     return h("td",{class:"ed ctr", title:"Count it as a winner even if the score is lower"}, cb);
   };
   const tail = r => [
@@ -366,12 +377,14 @@ export function viewSheet(){
   }
   const box = h("section",{class:"card sheet"},
     h("div",{class:"sh-tools"}, q, chip("Winners only", !!S.clWinners, () => { S.clWinners = !S.clWinners; }), chip("All columns", wide, () => { S.shAll = !S.shAll; }),
-      h("span",{class:"sh-hint"}, `${list.length} rows · click a cell to type · the Google Sheet copies this every 5 minutes`),
-      isAdmin() ? h("button",{class:"btn sm primary", type:"button", onclick:() => openItem(null, today())},"+ Add a post") : null),
+      h("span",{class:"sh-hint"}, `${list.length} rows`),
+      isAdmin() ? h("button",{class:"btn sm", type:"button", title:"Add a post that's already live (it also goes on the calendar)", onclick:() => openItem(null, today())},"+ New post") : null),
     h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl" + (wide ? " wide" : "")},
-      h("thead",{}, h("tr",{}, ...head.map(c => h("th",{class:numCols.has(c) ? "num" : null}, c)))),
+      h("thead",{}, h("tr",{}, ...head.map(c => h("th",{class:numCols.has(c) ? "num" : null, title:SHEET_TIPS[c] || null}, c)))),
       h("tbody",{}, ...(body.length ? body : [h("tr",{}, h("td",{colspan:String(head.length), class:"empty"},"Nothing matches."))])))),
-    h("p",{class:"sh-foot"}, h("b",{},"Result: "), "Winner = 1.5× the engagement of a usual post or more (a usual post is the middle one from the 30 days before). Engagement counts likes, comments twice, shares and saves three times. Hover a result for the math."));
+    h("p",{class:"sh-foot"}, h("b",{},"Editing: "), "click any cell on your own posts and type; it saves when you leave the cell (it flashes green). ",
+      wide ? null : "Turn on All columns for format, event date, pillar, link, repurpose and notes. ", "The Google Sheet copies this every 5 minutes.",
+      h("br",{}), h("b",{},"Result: "), "Winner = 1.5× the engagement of a usual post or more (a usual post is the middle one from the 30 days before). Engagement counts likes, comments twice, shares and saves three times. Hover a result for the math."));
   // when the cursor leaves the sheet, catch up on any updates that arrived while typing
   box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
   return [box];

@@ -56,6 +56,8 @@ function renderNav(){
 }
 // leaving a section folds its submenu; only the section you are on stays open
 setNavHook(() => { openGroups.clear(); openGroups.add(S.view); renderNav(); });
+// a tab changed inside the page (e.g. Analytics → Sheet) moves the submenu highlight with it
+onRender(() => document.querySelectorAll("#nav .nav-sub").length && renderNav());
 document.getElementById("menu-btn").onclick = () => document.body.classList.toggle("nav-open");
 document.getElementById("nav-scrim").onclick = closeMobileNav;
 function renderHeader(){
