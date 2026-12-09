@@ -4,6 +4,7 @@
 // them onto the matching calendar post in the hub:
 //   • a post it hasn't seen yet: matched to the calendar post from the same day, or added as a new published post
 //     (that marks it Published, which sends the "new post" alert in the hub)
+//   • during the first week: the running numbers every hour (perf.Instagram.live; the hub shows them greyed, they don't count toward winners)
 //   • about a day after it goes up: views at 24 hours
 //   • from 7 days on: the week's numbers (views, likes, comments, shares, saves, followers, who commented)
 // It never touches numbers someone typed in by hand for the same week.
@@ -51,6 +52,7 @@ function syncInstagram(){
     page = page.paging && page.paging.next && last && Date.parse(last.timestamp) >= since ? JSON.parse(UrlFetchApp.fetch(page.paging.next).getContentText()) : null;
   }
   const posts = listContent(), tz = Session.getScriptTimeZone();
+  let changed = 0;
   for (const m of media){
     const day = Utilities.formatDate(new Date(m.timestamp), tz, "yyyy-MM-dd"), ageDays = (Date.now() - Date.parse(m.timestamp)) / 864e5;
     const format = m.media_product_type === "REELS" ? "Reel" : m.media_product_type === "STORY" ? "Story" : m.media_type === "CAROUSEL_ALBUM" ? "Carousel" : "Photo";
@@ -58,7 +60,9 @@ function syncInstagram(){
       || posts.find(p => p.publishDate === day && (p.platforms || [p.platform]).includes("Instagram") && !(p.postUrls || {}).Instagram && (p.format === format || !p.format));
     const perf = (post && post.perf && post.perf.Instagram) || {}, patch = {};
     const needDay = ageDays >= 1 && perf.views24 == null, needWeek = ageDays >= 7 && !perf.syncedWeek && perf.likes == null;
-    const ins = needDay || needWeek ? insights(m, token) : {};
+    const needLive = ageDays < 7 && perf.likes == null;   // the first week: running numbers, shown greyed in the hub until the 7-day ones land
+    const ins = needDay || needWeek || needLive ? insights(m, token) : {};
+    if ((needDay || needWeek || needLive) && ins.views == null) Logger.log(`No view count from Meta for ${m.permalink}: does the token have instagram_manage_insights?`);
     if (!post){
       // not on the calendar: add it as a published post
       const id = "ig-" + (m.permalink.match(/\/(?:p|reel|tv)\/([^/?#]+)/) || [, m.id])[1];
@@ -72,6 +76,10 @@ function syncInstagram(){
       if (post.status !== "published"){ patch.status = "published"; patch.publishedAt = new Date(m.timestamp).toISOString(); }
     }
     if (needDay && ins.views != null) patch["perf.Instagram.views24"] = ins.views;
+    if (needLive){
+      Object.assign(patch, {"perf.Instagram.live.views":ins.views, "perf.Instagram.live.likes":m.like_count, "perf.Instagram.live.comments":m.comments_count,
+        "perf.Instagram.live.shares":ins.shares, "perf.Instagram.live.saves":ins.saved, "perf.Instagram.live.at":new Date().toISOString()});
+    }
     // the week's numbers: written once, after 7 days, unless someone already typed them in
     if (needWeek){
       Object.assign(patch, {"perf.Instagram.views":ins.views, "perf.Instagram.likes":m.like_count, "perf.Instagram.comments":m.comments_count,
@@ -79,8 +87,9 @@ function syncInstagram(){
         "perf.Instagram.commenters":commenters(m.id, token), "perf.Instagram.recordedAt":new Date().toISOString(), "perf.Instagram.syncedWeek":true});
     }
     for (const k in patch) if (patch[k] == null) delete patch[k];
-    if (Object.keys(patch).length){ patch.updatedAt = new Date().toISOString(); update(post.id, patch); }
+    if (Object.keys(patch).length){ patch.updatedAt = new Date().toISOString(); update(post.id, patch); changed++; }
   }
+  Logger.log(`${media.length} Instagram posts from the last ${DAYS_BACK} days; ${changed} updated in the hub.`);
 }
 
 /* ---------- Meta ---------- */

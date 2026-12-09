@@ -217,8 +217,12 @@ function crossPosts(rows){
   for (const r of rows) if (r.score != null){ if (!by.has(r.c.id)) by.set(r.c.id, {c:r.c, date:r.date}); by.get(r.c.id)[r.p] = r; }
   return [...by.values()].filter(x => TRACKED.every(p => x[p]));
 }
-export const verdict = r => r.winner ? ["win", "Winner"] : r.index == null ? ["none", r.score == null ? "No numbers yet" : "First of its kind"] : r.index >= 1 ? ["mid", "Above usual"] : ["low", "Below usual"];
-const resultPill = r => { const [tone, label] = verdict(r); return h("span",{class:"res " + tone, title:explainIndex(r)}, label, r.index ? h("small",{}, ` ${r.index.toFixed(1)}×`) : null); };
+// days since the post went up; the 7-day numbers (and the winner call) come on day 7
+const ageOf = r => Math.round((parse(today()) - parse(r.date)) / 864e5);
+export const verdict = r => r.winner ? ["win", "Winner"] : r.index == null ? (r.score == null && ageOf(r) < 7 ? ["wait", `Day ${ageOf(r)} of 7`] : ["none", r.score == null ? "No numbers yet" : "First of its kind"]) : r.index >= 1 ? ["mid", "Above usual"] : ["low", "Below usual"];
+const resultPill = r => { const [tone, label] = verdict(r);
+  const why = tone === "wait" ? `The week isn't over yet. The 7-day numbers land on ${fmtShort(ymd(addDays(parse(r.date), 7)))}; then this shows whether it won.` : explainIndex(r);
+  return h("span",{class:"res " + tone, title:why}, label, r.index ? h("small",{}, ` ${r.index.toFixed(1)}×`) : null); };
 /* ---------- the page ---------- */
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const PERIODS = [["30","Last 30 days"],["90","Last 90 days"],["year","This year"],["all","All time"]];
@@ -351,8 +355,11 @@ export function viewSheet(){
   const numCell = (r, k) => {
     const v = r.m?.[k];
     if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na", title:"LinkedIn doesn't show saves"},"");
-    if (!canEdit(r.c)) return h("td",{class:"num"}, v == null ? "—" : v.toLocaleString("en-US"));
-    const i = h("input",{class:"sh-in", inputmode:"numeric", placeholder:"—", "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : v.toLocaleString("en-US");
+    // the first week: Instagram's running number, greyed, until the 7-day number lands
+    const lv = v == null ? r.m?.live?.[k] : null, soFar = lv == null ? "—" : lv.toLocaleString("en-US");
+    const liveTip = lv == null ? null : `So far: ${soFar} (from Instagram, updates every hour). The 7-day number lands on ${fmtShort(ymd(addDays(parse(r.date), 7)))} and counts toward winners.`;
+    if (!canEdit(r.c)) return h("td",{class:"num" + (lv != null ? " live" : ""), title:liveTip}, v == null ? soFar : v.toLocaleString("en-US"));
+    const i = h("input",{class:"sh-in", inputmode:"numeric", placeholder:soFar, title:liveTip, "aria-label":`${k} for ${r.c.title}`}); i.value = v == null ? "" : v.toLocaleString("en-US");
     i.onfocus = () => { i.value = v == null ? "" : String(v); i.select(); };
     i.onchange = () => { const t = i.value.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; }
       save(r, {perf:{[r.p]:{[k]:t === "" ? null : +t, recordedAt:new Date().toISOString()}}}, i, [LABEL[k], v ?? null, t === "" ? null : +t]); };

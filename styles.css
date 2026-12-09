@@ -1025,3 +1025,6 @@ html{overflow-x:hidden}
 .hist-li{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13.5px; line-height:1.4}
 .hist-who{font-weight:700} .hist-ch{margin-left:6px; color:var(--muted)} .hist-ch b{color:var(--ink)} .hist-at{margin-left:auto; font-size:12px; color:var(--muted)}
 .hist-box{border-top:1px solid var(--line); padding-top:8px} .hist-box summary{cursor:pointer; font-weight:700; font-size:13.5px}
+
+.sh-tbl td.num.live{color:var(--muted,#8a8f98)}
+.res.wait{color:#9a5b00; background:#fff3dc}
