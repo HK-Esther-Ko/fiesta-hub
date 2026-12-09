@@ -20,7 +20,7 @@ The FIESTA media team's internal site: content calendar, events and role charts,
 | `styles.css` | Design tokens (orange primary, FIESTA orange / FoundHERs pink) and all layout |
 | `assets/` | Logo and app icons |
 | `manifest.webmanifest`, `sw.js` | Make the hub installable as a desktop app and show its desktop alerts |
-| `tools/` | Google Apps Scripts: request emails (`email-hook.gs`) and the Instagram sync (`instagram-sync.gs`, setup in `docs/INSTAGRAM-SYNC.md`) |
+| `tools/` | Google Apps Scripts: request emails (`email-hook.gs`) the Instagram sync (`instagram-sync.gs`, setup in `docs/INSTAGRAM-SYNC.md`) and the tracker-sheet sync (`sheet-sync.gs`, setup in `docs/SHEET-SYNC.md`) |
 
 Not committed (see `.gitignore`): `data-export/` (team data for the first import, and the tracker export for Analytics → Import tracker), `claude-artifact/` (the earlier Claude prototype), `brand/` (source brand files), and any spreadsheet, note or document dropped into the folder.
 
@@ -59,7 +59,7 @@ The hub lives in three places, and all three need the new owner. Do them in this
 2. **Firebase (sign-in and all the data):** Project settings → Users and permissions → Add member → Owner.
 3. **Admin emails:** add their email to `ADMIN_EMAILS` (config.js) and `bootstrapAdmin()` (firestore.rules, then Publish). Optionally remove the previous owner's.
 4. **In the hub:** Access page → make them Admin.
-5. **Google Apps Scripts** (only the ones you set up): the request-email hook and the Instagram sync run as the person who set them up. The new owner sets up their own copy (`docs/INSTAGRAM-SYNC.md`, "Handing it over") and the old owner deletes theirs.
+5. **Google Apps Scripts** (only the ones you set up): the request-email hook, the Instagram sync and the tracker-sheet sync run as the person who set them up. The new owner sets up their own copy (`docs/INSTAGRAM-SYNC.md`, "Handing it over"; `docs/SHEET-SYNC.md`) and the old owner deletes theirs.
 6. **Meta (Instagram sync):** the new owner needs FIESTA's Instagram login to make a new token (no Facebook Page involved).
 
 No data moves: the team's posts, numbers, requests and chat stay in the same Firebase project throughout.
