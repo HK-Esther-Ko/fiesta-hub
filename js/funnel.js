@@ -18,6 +18,9 @@ export const FUNNEL_DEFAULT = {
 export const funnelCfg = () => { const c = S.funnelCfg || {}; return {...FUNNEL_DEFAULT, ...c, weights:{...FUNNEL_DEFAULT.weights, ...(c.weights || {})}}; };
 // platforms with public numbers worth tracking; newsletters are measured in Mailchimp instead
 export const TRACKED = ["Instagram","LinkedIn"];
+// the tracker sheet's own dropdowns (Settings tab of the Content Funnel Tracker)
+export const REPURPOSE_TO = ["Newsletter","Instagram","YouTube","Newsletter + Instagram","Newsletter + YouTube","All channels"];
+export const REPURPOSE_STATUS = ["Not started","In progress","Scheduled","Published","Skipped"];
 const FIELDS = [["views24","Views at 24 hours"],["views","Views at 7 days"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"],["clicks","Link clicks"],["followers","Followers that day"]];
 const fieldsFor = p => FIELDS.filter(([k]) => k !== "saves" || p === "Instagram");
 export const hasWeek = m => m && ["likes","comments","shares"].some(k => typeof m[k] === "number");
@@ -116,6 +119,8 @@ export function openPerf(id){
   });
   const opt = (id, list, v) => select(id, [["","Not set"], ...list.map(x => [x, x])], v || "");
   const pillar = opt("pf-pillar", cfg.pillars, c.pillar), hook = opt("pf-hook", cfg.hooks, c.hook), cta = opt("pf-cta", cfg.ctas, c.cta);
+  const eventDate = input("pf-event", c.eventDate || "", {type:"date"});
+  const repTo = opt("pf-rto", REPURPOSE_TO, c.repurposeTo), repSt = opt("pf-rst", REPURPOSE_STATUS, c.repurposeStatus);
   const founder = input("pf-founder", c.founder, {placeholder:"e.g. Sarah Dooley"}), learn = textarea("pf-learn", c.learned, 2, "What worked or didn't: the hook, the length, the call to action…");
   const msg = h("div",{class:"cmp-status"});
   openDrawer(`Numbers · ${c.title}`, [
@@ -123,7 +128,8 @@ export function openPerf(id){
     h("p",{class:"small muted", style:"margin:0"},"Check the post the day after it goes up, and again a week later. Type what the post shows; leave a box empty if it's hidden."),
     ...boxes.map(b => b.el),
     h("div",{class:"form-sec"},"What it was"),
-    h("div",{class:"fields"}, field("Content pillar", pillar), field("Hook", hook), field("Call to action", cta), field("Founder featured", founder), field("What we learned", learn, true)),
+    h("div",{class:"fields"}, field("Content pillar", pillar), field("Hook", hook), field("Call to action", cta), field("Founder featured", founder),
+      field("Event date (the FIESTA it came from)", eventDate), field("Repurpose to", repTo), field("Repurpose status", repSt), field("What we learned", learn, true)),
     h("div",{class:"d-actions"}, h("button",{class:"link", type:"button", onclick:() => { closeDrawer(); openItem(id); }},"Open the post"),
       h("button",{class:"btn primary", type:"button", onclick:async () => {
         const perf = {}, perfWinner = {};
@@ -136,7 +142,8 @@ export function openPerf(id){
         if (realAdmin() && S.preview){ closeDrawer(); toast("Preview: nothing was saved."); return; }
         try{
           await db.collection("content").doc(id).update({perf, perfWinner,
-            pillar:pillar.value, hook:hook.value, cta:cta.value, founder:founder.value.trim(), learned:learn.value.trim(), updatedAt:new Date().toISOString()});
+            pillar:pillar.value, hook:hook.value, cta:cta.value, founder:founder.value.trim(),
+            eventDate:eventDate.value, repurposeTo:repTo.value, repurposeStatus:repSt.value, learned:learn.value.trim(), updatedAt:new Date().toISOString()});
           closeDrawer(); toast("Numbers saved.");
         }catch(e){ msg.textContent = dbErr(e); }
       }},"Save numbers")), msg
@@ -276,11 +283,12 @@ export function viewFunnel(){
 }
 
 /* ---------- Sheet: the tracker, readable, editable in place ---------- */
-// one line per post per platform, grouped by month. The main columns show by default; "All columns" adds the
-// rest of the spreadsheet (24-hour views, followers, clicks, tags, link). Owners and admins click a number to type.
+// one line per post per platform, grouped by month. The main columns show by default; "All columns" adds every
+// other column of the Google Sheet tracker, all editable here (the sheet copies the hub every 5 minutes).
 const SHEET_MAIN = [["views","Views"],["likes","Likes"],["comments","Comments"],["shares","Shares"],["saves","Saves"]];
 const SHEET_MORE = [["views24","Views 24h"],["followers","Followers"],["clicks","Clicks"]];
-setHoldRender(() => S.view === "analytics" && !!document.activeElement?.closest?.(".sheet"));
+const SHEET_TAIL = ["Format","Founder","Event date","Pillar","Hook","Call to action","Link","Manual winner","Repurpose to","Repurpose status","Notes"];
+setHoldRender(() => S.view === "analytics" && !!document.activeElement?.closest?.(".sheet"));  // also the newsletter numbers
 export function viewSheet(){
   const {rows} = filtered(), cfg = funnelCfg(), wide = !!S.shAll;
   const term = (S.clQuery || "").toLowerCase();
@@ -304,10 +312,42 @@ export function viewSheet(){
     sel.onchange = () => save(r, {[key]:sel.value});
     return h("td",{class:"ed"}, sel);
   };
+  // free text: saved when the box loses focus; an emptied box clears the field
+  const textCell = (r, value, label, patchOf, opts = {}) => {
+    if (!canEdit(r.c)) return h("td",{class:opts.cls || null}, opts.show ? opts.show(value) : value || "");
+    const i = h("input",{class:"sh-in sh-tx" + (opts.wide ? " wide" : ""), type:opts.type || "text", placeholder:"—", "aria-label":`${label} for ${r.c.title}`}); i.value = value || "";
+    i.onchange = () => { const v = i.value.trim(); if (opts.check && v && !opts.check(v)){ i.value = value || ""; toast(opts.bad); return; } save(r, patchOf(v)); };
+    return h("td",{class:"ed"}, i);
+  };
+  const listCell = (r, value, label, opts, patchOf) => {
+    if (!canEdit(r.c)) return h("td",{}, value || "");
+    const sel = select(null, [["","—"], ...[...new Set([...opts, ...(value ? [value] : [])])].map(x => [x, x])], value || ""); sel.className = "sh-sel"; sel.setAttribute("aria-label", `${label} for ${r.c.title}`);
+    sel.onchange = () => save(r, patchOf(sel.value));
+    return h("td",{class:"ed"}, sel);
+  };
+  const winCell = r => {
+    const on = !!r.c.perfWinner?.[r.p];
+    if (!canEdit(r.c)) return h("td",{class:"ctr"}, on ? "✓" : "");
+    const cb = h("input",{type:"checkbox", class:"sh-cb", "aria-label":`Count ${r.c.title} as a winner`}); cb.checked = on;
+    cb.onchange = () => save(r, {perfWinner:{[r.p]:cb.checked}});
+    return h("td",{class:"ed ctr", title:"Count it as a winner even if the score is lower"}, cb);
+  };
+  const tail = r => [
+    listCell(r, r.c.formats?.[r.p] || r.c.format, "Format", PLATFORMS[r.p].formats, v => v ? {formats:{[r.p]:v}} : {}),
+    textCell(r, r.c.founder, "Founder", v => ({founder:v})),
+    textCell(r, r.c.eventDate, "Event date", v => ({eventDate:v}), {type:"date", show:v => v ? fmtShort(v) : ""}),
+    tagCell(r, "pillar", cfg.pillars), tagCell(r, "hook", cfg.hooks), tagCell(r, "cta", cfg.ctas),
+    textCell(r, r.c.postUrls?.[r.p], "Link", v => ({postUrls:{[r.p]:v}}), {wide:true, check:v => !!safeUrl(v), bad:"Paste the full link (https://…).",
+      show:v => safeUrl(v) ? h("a",{href:safeUrl(v), target:"_blank", rel:"noopener"},"Open ↗") : "—"}),
+    winCell(r),
+    listCell(r, r.c.repurposeTo, "Repurpose to", REPURPOSE_TO, v => ({repurposeTo:v})),
+    listCell(r, r.c.repurposeStatus, "Repurpose status", REPURPOSE_STATUS, v => ({repurposeStatus:v})),
+    textCell(r, r.c.learned, "Notes", v => ({learned:v}), {wide:true})
+  ];
   const q = input("sh-q", S.clQuery || "", {placeholder:"Search posts…", "aria-label":"Search the sheet"});
   q.onchange = () => { S.clQuery = q.value; renderMain(); };
   const chip = (label, on, flip) => h("button",{class:"fchip sh-chip", type:"button", "aria-pressed":String(on), onclick:() => { flip(); renderMain(); }}, label);
-  const head = ["Date","Post", ...SHEET_MAIN.map(([, l]) => l), "Result", ...(wide ? [...SHEET_MORE.map(([, l]) => l), "Pillar","Hook","Call to action","Link"] : [])];
+  const head = ["Date","Post", ...SHEET_MAIN.map(([, l]) => l), "Result", ...(wide ? [...SHEET_MORE.map(([, l]) => l), ...SHEET_TAIL] : [])];
   const numCols = new Set([...SHEET_MAIN, ...SHEET_MORE].map(([, l]) => l));
   const body = [];
   let month = "";
@@ -316,19 +356,18 @@ export function viewSheet(){
       const inMonth = list.filter(x => x.date.slice(0, 7) === month), w = inMonth.filter(x => x.winner).length;
       body.push(h("tr",{class:"sh-month"}, h("td",{colspan:String(head.length)}, h("b",{}, parse(month + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})),
         h("span",{}, `${inMonth.length} post${inMonth.length === 1 ? "" : "s"} · ${w} winner${w === 1 ? "" : "s"}`)))); }
-    const link = safeUrl(r.c.postUrls?.[r.p]);
     body.push(h("tr",{class:"sh-row" + (r.winner ? " win" : ""), onclick:ev => { if (!ev.target.closest("input, select, a, button")) openPerf(r.c.id); }},
       h("td",{class:"sh-date"}, fmtShort(r.date)),
       h("td",{class:"sh-post"}, h("button",{class:"sh-title", type:"button", title:"Open the post's numbers", onclick:() => openPerf(r.c.id)}, icon(PLATFORMS[r.p].icon, 13), h("span",{}, r.c.title)),
         h("span",{class:"sh-sub"}, [r.c.format, r.c.pillar].filter(Boolean).join(" · "))),
       ...SHEET_MAIN.map(([k]) => numCell(r, k)),
       h("td",{class:"sh-res"}, resultPill(r)),
-      ...(wide ? [...SHEET_MORE.map(([k]) => numCell(r, k)), tagCell(r, "pillar", cfg.pillars), tagCell(r, "hook", cfg.hooks), tagCell(r, "cta", cfg.ctas),
-        h("td",{}, link ? h("a",{href:link, target:"_blank", rel:"noopener"},"Open ↗") : "—")] : [])));
+      ...(wide ? [...SHEET_MORE.map(([k]) => numCell(r, k)), ...tail(r)] : [])));
   }
   const box = h("section",{class:"card sheet"},
     h("div",{class:"sh-tools"}, q, chip("Winners only", !!S.clWinners, () => { S.clWinners = !S.clWinners; }), chip("All columns", wide, () => { S.shAll = !S.shAll; }),
-      h("span",{class:"sh-hint"}, `${list.length} rows · click a number to type it`)),
+      h("span",{class:"sh-hint"}, `${list.length} rows · click a cell to type · the Google Sheet copies this every 5 minutes`),
+      isAdmin() ? h("button",{class:"btn sm primary", type:"button", onclick:() => openItem(null, today())},"+ Add a post") : null),
     h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl" + (wide ? " wide" : "")},
       h("thead",{}, h("tr",{}, ...head.map(c => h("th",{class:numCols.has(c) ? "num" : null}, c)))),
       h("tbody",{}, ...(body.length ? body : [h("tr",{}, h("td",{colspan:String(head.length), class:"empty"},"Nothing matches."))])))),
@@ -372,17 +411,51 @@ export function viewNewsletterPicks(){
         h("div",{class:"nl-count"}, h("b",{}, cands.length), h("span",{}, cands.length === 1 ? "winner" : "winners"), h("small",{}, `${picked.length} picked`))),
       cands.length ? h("div",{class:"nl-grid"}, ...cands.map(pickCard))
         : h("div",{class:"empty"}, waiting ? `No winners yet. ${waiting} post${waiting === 1 ? " is" : "s are"} still waiting for their 7-day numbers.` : "No posts with numbers since the last newsletter yet."),
-      !issue ? h("p",{class:"small muted nl-foot"},"Add the next newsletter (Platform: Newsletter) to the calendar and you can add winners to it from here.") : null)
+      !issue ? h("p",{class:"small muted nl-foot"},"Add the next newsletter (Platform: Newsletter) to the calendar and you can add winners to it from here.") : null),
+    newsletterNumbers()
   ];
+}
+
+/* ---------- newsletter numbers (Mailchimp), the tracker's Newsletter tab ---------- */
+// one row per issue on the calendar; typed here, copied to the Google Sheet's Newsletter tab by the sheet sync
+export const NL_FIELDS = [["subject","Subject line","t"],["sponsor","Sponsor","t"],["recipients","Recipients"],["hardBounces","Hard bounces"],["softBounces","Soft bounces"],
+  ["opens","Unique opens"],["clicks","Unique clicks"],["leadClicks","Clicks on lead feature"],["topLink","Top link","t"],["unsubscribes","Unsubscribes"],
+  ["spam","Spam complaints"],["forwards","Forwards"],["replies","Replies"],["newSubs","New subscribers"],["notes","Notes","t"]];
+function newsletterNumbers(){
+  const list = issues().filter(c => c.publishDate <= ymd(addDays(parse(today()), 14))).reverse();
+  const rate = (a, b) => a != null && b ? `${(a / b * 100).toFixed(1)}%` : "—";
+  const cell = (c, k, l, text) => {
+    const v = c.nl?.[k];
+    if (!canPick(c)) return h("td",{class:text ? null : "num"}, v == null || v === "" ? "—" : text ? v : v.toLocaleString("en-US"));
+    const i = h("input",{class:"sh-in" + (text ? " sh-tx" : ""), inputmode:text ? null : "numeric", placeholder:"—", "aria-label":`${l}, ${fmtShort(c.publishDate)} newsletter`});
+    i.value = v == null ? "" : String(v);
+    i.onchange = async () => {
+      let t = i.value.trim();
+      if (!text){ t = t.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; } }
+      try{ await db.collection("content").doc(c.id).update({nl:{[k]:text ? t : t === "" ? null : +t}, updatedAt:new Date().toISOString()}); }catch(e){ toast(dbErr(e)); }
+    };
+    return h("td",{class:"ed" + (text ? "" : " num")}, i);
+  };
+  const delivered = c => c.nl?.recipients == null ? null : c.nl.recipients - (c.nl.hardBounces || 0) - (c.nl.softBounces || 0);
+  const box = h("section",{class:"card sheet"},
+    h("div",{class:"card-h"}, h("h3",{},"Newsletter numbers"), h("span",{class:"small muted"},"From Mailchimp after each send · the Google Sheet's Newsletter tab copies this")),
+    list.length ? h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl wide"},
+      h("thead",{}, h("tr",{}, h("th",{},"Issue"), h("th",{},"Lead feature"), ...NL_FIELDS.map(([k, l, t]) => h("th",{class:t ? null : "num"}, l)), h("th",{class:"num"},"Open rate"), h("th",{class:"num"},"Click rate"))),
+      h("tbody",{}, ...list.map(c => { const lead = S.content.find(x => x.id === (c.features || [])[0]?.postId);
+        return h("tr",{class:"sh-row"}, h("td",{class:"sh-date"}, fmtShort(c.publishDate)), h("td",{class:"sh-post"}, lead ? h("button",{class:"sh-title", type:"button", onclick:() => openPerf(lead.id)}, h("span",{}, lead.title)) : h("span",{class:"muted"},"Pick a winner above")),
+          ...NL_FIELDS.map(([k, l, t]) => cell(c, k, l, !!t)), h("td",{class:"num"}, rate(c.nl?.opens, delivered(c))), h("td",{class:"num"}, rate(c.nl?.clicks, delivered(c)))); }))))
+      : h("div",{class:"empty"},"Newsletters on the calendar show up here."));
+  box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
+  return box;
 }
 // the content log as a spreadsheet file, same columns as the old tracker (opens in Excel or Google Sheets)
 function downloadCsv(rows){
-  const cols = ["Post date","Channel","Format","Title or hook","Founder featured","Content pillar","Hook","Call to action","Link","Views (24 hrs)","Views (7 days)","Followers",
-    "Likes","Comments","Shares","Saves","Clicks","Score","Typical score","vs typical","Winner","What we learned"];
+  const cols = ["Post date","Channel","Format","Title or hook","Founder featured","Event date","Content pillar","Hook","Call to action","Link","Views (24 hrs)","Views (7 days)","Followers",
+    "Likes","Comments","Shares","Saves","Clicks","Score","Typical score","vs typical","Winner","Repurpose to","Repurpose status","What we learned"];
   const q = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const lines = [cols, ...rows.slice().reverse().map(r => [r.date, r.p, r.c.format, r.c.title, r.c.founder, r.c.pillar, r.c.hook, r.c.cta, r.c.postUrls?.[r.p],
+  const lines = [cols, ...rows.slice().reverse().map(r => [r.date, r.p, r.c.formats?.[r.p] || r.c.format, r.c.title, r.c.founder, r.c.eventDate, r.c.pillar, r.c.hook, r.c.cta, r.c.postUrls?.[r.p],
     r.m?.views24, r.m?.views, r.m?.followers, r.m?.likes, r.m?.comments, r.m?.shares, r.m?.saves, r.m?.clicks,
-    r.score == null ? "" : (r.score * 100).toFixed(2), r.typical == null ? "" : (r.typical * 100).toFixed(2), r.index == null ? "" : r.index.toFixed(2), r.winner ? "WINNER" : "", r.c.learned])];
+    r.score == null ? "" : (r.score * 100).toFixed(2), r.typical == null ? "" : (r.typical * 100).toFixed(2), r.index == null ? "" : r.index.toFixed(2), r.winner ? "WINNER" : "", r.c.repurposeTo, r.c.repurposeStatus, r.c.learned])];
   const blob = new Blob(["﻿" + lines.map(l => l.map(q).join(",")).join("\r\n")], {type:"text/csv;charset=utf-8"});
   const a = h("a",{href:URL.createObjectURL(blob), download:`FIESTA content log ${today()}.csv`}); document.body.append(a); a.click(); a.remove();
 }
@@ -424,7 +497,7 @@ function openImport(){
       const used = new Set();
       plan = rows.map(r => {
         const same = posts().filter(c => c.publishDate === r.date && c.platforms.includes(r.platform) && !used.has(c.id));
-        const hit = same.find(c => c.postUrls?.[r.platform] === r.link) || same.find(c => c.format === r.format && !c.perf?.[r.platform]) || (same.length === 1 && !same[0].perf?.[r.platform] ? same[0] : null);
+        const hit = posts().find(c => c.id === r.id) || same.find(c => c.postUrls?.[r.platform] === r.link) || same.find(c => c.format === r.format && !c.perf?.[r.platform]) || (same.length === 1 && !same[0].perf?.[r.platform] ? same[0] : null);
         if (hit) used.add(hit.id);
         return {r, hit};
       });
@@ -438,11 +511,14 @@ function openImport(){
     try{
       for (const {r, hit} of plan){
         const perf = {[r.platform]:{...r.perf, recordedAt:r.recordedAt || new Date().toISOString()}};
-        const tags = {pillar:r.pillar || "", founder:r.founder || "", learned:r.notes || ""};
+        const tags = {pillar:r.pillar || "", founder:r.founder || "", learned:r.notes || "", eventDate:r.eventDate || ""};
         if (hit){
-          const raw = S.content.find(x => x.id === hit.id);
-          await db.collection("content").doc(hit.id).update({perf:{...(raw.perf || {}), ...perf}, ...tags,
-            postUrls:{...(raw.postUrls || {}), [r.platform]:raw.postUrls?.[r.platform] || r.link}, updatedAt:new Date().toISOString()});
+          // a post already in the hub keeps everything it has; the file only fills what's missing
+          const raw = S.content.find(x => x.id === hit.id), patch = {};
+          if (!raw.perf?.[r.platform]) patch.perf = {[r.platform]:perf[r.platform]};
+          for (const [k, v] of Object.entries(tags)) if (v && !raw[k]) patch[k] = v;
+          if (!raw.postUrls?.[r.platform] && r.link) patch.postUrls = {[r.platform]:r.link};
+          if (Object.keys(patch).length) await db.collection("content").doc(hit.id).update({...patch, updatedAt:new Date().toISOString()});
         } else {
           const c = {title:r.title, brand:"FIESTA", platform:r.platform, platforms:[r.platform], format:r.format, formats:{[r.platform]:r.format}, publishDate:r.date,
             status:"published", postUrls:{[r.platform]:r.link}, postUrl:r.link, perf, ...tags, notes:"", driveUrl:"", importedFrom:"tracker"};
@@ -454,7 +530,7 @@ function openImport(){
     }catch(e){ msg.textContent = dbErr(e); go.disabled = false; }
   }},"Import");
   openDrawer("Import the tracker", [
-    h("p",{class:"muted", style:"margin:0"},"Choose the tracker export (a .json file made from the Content Funnel Tracker spreadsheet). Posts already on the calendar keep their details and gain the numbers."),
+    h("p",{class:"muted", style:"margin:0"},"Choose the tracker export (a .json file made from the Content Funnel Tracker spreadsheet). Posts already in the hub keep everything they have and only gain what's missing, so it's safe to import the same file again."),
     h("div",{class:"field"}, h("label",{for:"fi-file"},"Export file"), pick), out,
     h("div",{class:"d-actions"}, msg, go)
   ]);

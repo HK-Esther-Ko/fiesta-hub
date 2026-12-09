@@ -2,20 +2,23 @@
 //
 // Runs inside the tracker (Extensions → Apps Script) and adds the "Fiesta Hub" menu its Start here tab describes:
 //   • Preview the sync  lists what would change on a "Sync preview" tab, without touching anything else
-//   • Sync now          copies the hub's posts and numbers into Content Log, and its monthly totals into Instagram Monthly
+//   • Sync now          copies the hub into Content Log, Newsletter and Instagram Monthly
 //   • Sync every 5 minutes / Stop syncing
-// The hub is the source; the sheet follows it. To keep Tayo's work safe it never deletes a row, never writes an empty
-// value over a filled cell, never replaces text someone typed (title, pillar, owner…), and leaves every formula alone.
+// The team edits everything on the hub (Analytics → Sheet / Newsletter / Monthly); this sheet is its copy. For a
+// column the hub keeps, the hub's value wins. The sync still never deletes a row, never writes a blank over a filled
+// cell (so anything only the sheet has stays), and never touches a formula (scores, winners, ranks, rates).
 // It reads the hub as the Google account that runs it, so run it from an account that owns the Firebase project.
 
 const HUB_PROJECT = "fiesta-hub-68418";
 const HUB_DOCS = `https://firestore.googleapis.com/v1/projects/${HUB_PROJECT}/databases/(default)/documents`;
 const HUB_TRACKED = ["Instagram", "LinkedIn"];
-// Content Log columns (1-based) the sync may write; everything else (scores, winners, ranks, notes) stays the sheet's
-const COL = {date:1, channel:2, format:3, title:4, founder:5, pillar:7, link:8, views24:9, views:10, followers:11,
-  likes:12, comments:13, shares:14, saves:15, clicks:16, owner:27, hubId:30};
-const TEXT_ONLY_IF_EMPTY = ["channel", "format", "title", "founder", "pillar", "owner", "link", "hubId"];
+// Content Log columns (1-based) the sync writes; the rest (score, median, vs typical, winner, rank) are the sheet's formulas
+const COL = {date:1, channel:2, format:3, title:4, founder:5, eventDate:6, pillar:7, link:8, views24:9, views:10, followers:11,
+  likes:12, comments:13, shares:14, saves:15, clicks:16, manualWinner:24, repurposeTo:25, repurposeStatus:26, owner:27, notes:28, hubId:30};
+const DATES = ["date", "eventDate"];
 const NUMBERS = ["views24", "views", "followers", "likes", "comments", "shares", "saves", "clicks"];
+// the Manual winner column starts as =FALSE(); ticking it on the hub replaces that with TRUE
+const SWITCH_FORMULA = /^=(TRUE|FALSE)\(\)$/i;
 
 function onOpen(){
   SpreadsheetApp.getUi().createMenu("Fiesta Hub")
@@ -41,8 +44,8 @@ function runHubSync(apply){
   try{
     const ss = SpreadsheetApp.getActive(), tz = ss.getSpreadsheetTimeZone();
     const team = Object.fromEntries(hubList("team").map(t => [t.id, String(t.name || "").split(/\s+/)[0]]));
-    const changes = [];
-    const added = syncContentLog(ss, tz, team, apply, changes);
+    const content = hubList("content"), changes = [];
+    const added = syncContentLog(ss, tz, team, content, apply, changes) + syncNewsletter(ss, tz, content, apply, changes);
     syncMonthly(ss, tz, apply, changes);
     const cells = changes.filter(c => c.kind === "cell").length;
     if (!apply) writePreview(ss, changes);
@@ -50,12 +53,32 @@ function runHubSync(apply){
   } finally { lock.releaseLock(); }
 }
 
+// shared by the tabs: compare a sheet cell with the hub's value, note the change, and remember which cells to write
+function setCell(ctx, r, key, col, v, tz){
+  if (v === "" || v === null || v === undefined) return;
+  const cur = ctx.values[r][col - 1], f = ctx.formulas[r][col - 1];
+  if (f && !(key === "manualWinner" && SWITCH_FORMULA.test(f))) return;            // never over a formula
+  const show = x => x instanceof Date ? Utilities.formatDate(x, tz, "yyyy-MM-dd") : x;
+  const now = f ? /TRUE/i.test(f) : cur;
+  if (String(show(now)) === String(show(v))) return;
+  ctx.values[r][col - 1] = v; ctx.dirty.add(r + ":" + (col - 1));
+  ctx.changes.push({kind:"cell", row:r + ctx.first, column:`${ctx.tab} · ${key}`, from:show(now), to:show(v)});
+}
+// write back only the given column blocks, keeping every other cell's formula as a formula
+function writeBlocks(sh, ctx, blocks, last){
+  for (const [a, b] of blocks){
+    const out = ctx.values.slice(0, last).map((row, r) => row.slice(a - 1, b).map((v, i) => {
+      const c = a - 1 + i; return ctx.dirty.has(r + ":" + c) ? v : ctx.formulas[r][c] || v; }));
+    sh.getRange(ctx.first, a, last, b - a + 1).setValues(out);
+  }
+}
+const sheetYmd = (v, tz) => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd") : String(v || "");
+
 /* ---------- Content Log ---------- */
-function syncContentLog(ss, tz, team, apply, changes){
+function syncContentLog(ss, tz, team, content, apply, changes){
   const sh = ss.getSheetByName("Content Log");
-  const maxRows = sh.getMaxRows(), width = 30;
-  const range = sh.getRange(2, 1, maxRows - 1, width), values = range.getValues(), formulas = range.getFormulas();
-  const ymd = v => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd") : String(v || "");
+  const range = sh.getRange(2, 1, sh.getMaxRows() - 1, 30), values = range.getValues(), formulas = range.getFormulas();
+  const ctx = {values, formulas, dirty:new Set(), changes, first:2, tab:"Content Log"};
   const norm = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
   const used = r => values[r][COL.date - 1] !== "" || values[r][COL.title - 1] !== "";
   const byHub = {}, byLink = {}, byDayTitle = {};
@@ -63,70 +86,95 @@ function syncContentLog(ss, tz, team, apply, changes){
     if (!used(r)) return;
     if (row[COL.hubId - 1]) byHub[row[COL.hubId - 1]] = r;
     if (row[COL.link - 1]) byLink[row[COL.link - 1]] = r;
-    const key = ymd(row[COL.date - 1]) + "|" + norm(row[COL.title - 1]);
+    const key = sheetYmd(row[COL.date - 1], tz) + "|" + norm(row[COL.title - 1]);
     (byDayTitle[key] = byDayTitle[key] || []).push(r);
   });
   let nextFree = values.findIndex((row, r) => !used(r) && values.slice(r).every((x, i) => !used(r + i)));
   let added = 0;
-  const claimed = new Set();
+  const claimed = new Set(), lists = {Channel:new Set(), Format:new Set(), "Content pillar":new Set()};
   const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
-  for (const c of hubList("content")){
+  for (const c of content){
     const plats = (c.platforms && c.platforms.length ? c.platforms : [c.platform]).filter(p => HUB_TRACKED.includes(p));
     if (!c.publishDate || c.publishDate > today || c.platform === "Newsletter") continue;
     for (const p of plats){
       const m = (c.perf || {})[p] || {}, link = (c.postUrls || {})[p] || (p === plats[0] ? c.postUrl : "") || "";
       const hubId = p === "Instagram" ? c.id : `${c.id}:${p}`;
-      const fmt = ((c.formats || {})[p] || c.format || "");
-      const want = {date:hubDate(c.publishDate), channel:p, format:fmt === "Photo" ? "Photo post" : fmt, title:c.title, founder:c.founder || "",
-        pillar:c.pillar || "", link, owner:team[(c.ownerIds || [])[0]] || "", hubId};
+      const fmt0 = (c.formats || {})[p] || c.format || "", fmt = fmt0 === "Photo" ? "Photo post" : fmt0;
+      const want = {date:hubDate(c.publishDate), channel:p, format:fmt, title:c.title, founder:c.founder, eventDate:c.eventDate ? hubDate(c.eventDate) : "",
+        pillar:c.pillar, link, manualWinner:!!(c.perfWinner || {})[p], repurposeTo:c.repurposeTo, repurposeStatus:c.repurposeStatus,
+        owner:team[(c.ownerIds || [])[0]] || "", notes:c.learned};
       NUMBERS.forEach(k => { if (typeof m[k] === "number") want[k] = m[k]; });
+      lists.Channel.add(p); if (fmt) lists.Format.add(fmt); if (c.pillar) lists["Content pillar"].add(c.pillar);
       // a row already tied to another post (or another channel of the same post) is never taken over
       const free = x => x !== undefined && !claimed.has(x) && (!values[x][COL.hubId - 1] || values[x][COL.hubId - 1] === hubId)
         && (!values[x][COL.channel - 1] || values[x][COL.channel - 1] === p);
       let r = byHub[hubId];
       if (r === undefined && link && free(byLink[link])) r = byLink[link];
       if (r === undefined) r = (byDayTitle[c.publishDate + "|" + norm(c.title)] || []).find(free);
-      if (r !== undefined) claimed.add(r);
-      const isNew = r === undefined;
-      if (isNew){
+      if (r === undefined){
         if (nextFree < 0 || nextFree >= values.length) break;    // the sheet is full; the rest waits for more rows
         r = nextFree++; added++;
-        byHub[hubId] = r; claimed.add(r);
         changes.push({kind:"row", row:r + 2, what:`${c.publishDate} · ${p} · ${c.title}`});
       }
-      for (const [k, v] of Object.entries(want)){
-        if (v === "" || v === null || v === undefined) continue;
-        const col = COL[k] - 1, cur = values[r][col];
-        if (formulas[r][col]) continue;                                   // never over a formula
-        if (!isNew && TEXT_ONLY_IF_EMPTY.includes(k) && cur !== "") continue;  // keep what someone typed
-        const same = k === "date" ? ymd(cur) === c.publishDate : String(cur) === String(v);
-        if (same) continue;
-        values[r][col] = v;
-        if (!isNew) changes.push({kind:"cell", row:r + 2, column:k, from:cur instanceof Date ? ymd(cur) : cur, to:k === "date" ? c.publishDate : v});
-        else changes.push({kind:"cell", row:r + 2, column:k, from:"", to:k === "date" ? c.publishDate : v});
-      }
+      claimed.add(r); byHub[hubId] = r;
+      // a new row starts with Manual winner unticked only if the hub ticked it; otherwise the sheet's default stays
+      if (!want.manualWinner && !formulas[r][COL.manualWinner - 1] && values[r][COL.manualWinner - 1] === "") delete want.manualWinner;
+      // the owner isn't edited on the hub's sheet, so a name typed here stays
+      if (values[r][COL.owner - 1] !== "") delete want.owner;
+      for (const [k, v] of Object.entries(want)) setCell(ctx, r, k, COL[k], v, tz);
+      if (!values[r][COL.hubId - 1]) setCell(ctx, r, "hubId", COL.hubId, hubId, tz);
     }
   }
-  if (!apply || !changes.length) return added;
-  // a new channel like LinkedIn joins the Settings dropdown list so the cell isn't flagged
-  addToChannelList(ss, ["LinkedIn"]);
-  // write back only the sync's own columns, putting each formula back as a formula
-  const blocks = [[COL.date, COL.founder], [COL.pillar, COL.clicks], [COL.owner, COL.owner], [COL.hubId, COL.hubId]];
+  if (!apply || !ctx.dirty.size) return added;
+  // channels, formats and pillars the hub uses join the Settings dropdown lists so no cell is flagged
+  Object.entries(lists).forEach(([head, names]) => addToList(ss, head, [...names]));
   const last = Math.max(...values.map((row, r) => used(r) || row[COL.hubId - 1] ? r : -1)) + 1;
-  if (last <= 0) return added;
-  for (const [a, b] of blocks){
-    const out = values.slice(0, last).map((row, r) => row.slice(a - 1, b).map((v, i) => formulas[r][a - 1 + i] || v));
-    sh.getRange(2, a, last, b - a + 1).setValues(out);
-  }
+  if (last > 0) writeBlocks(sh, ctx, [[COL.date, COL.clicks], [COL.manualWinner, COL.notes], [COL.hubId, COL.hubId]], last);
   return added;
 }
-function addToChannelList(ss, names){
-  const st = ss.getSheetByName("Settings"); if (!st) return;
-  const data = st.getRange("A1:A" + st.getLastRow()).getValues().map(r => r[0]);
-  const head = data.indexOf("Channel"); if (head < 0) return;
-  let end = head + 1; while (end < data.length && data[end] !== "") end++;
-  const have = data.slice(head + 1, end);
-  names.filter(n => !have.includes(n)).forEach((n, i) => st.getRange(end + 1 + i, 1).setValue(n));
+// add names to one of the Settings tab's dropdown lists (a header in row "Dropdown lists", items below it)
+function addToList(ss, header, names){
+  const st = ss.getSheetByName("Settings"); if (!st || !names.length) return;
+  const grid = st.getRange(1, 1, st.getLastRow(), Math.max(st.getLastColumn(), 1)).getValues();
+  for (let r = 0; r < grid.length; r++){
+    const c = grid[r].indexOf(header); if (c < 0) continue;
+    let end = r + 1; while (end < grid.length && grid[end][c] !== "") end++;
+    const have = grid.slice(r + 1, end).map(x => x[c]);
+    names.filter(n => !have.includes(n)).forEach((n, i) => st.getRange(end + 1 + i, c + 1).setValue(n));
+    return;
+  }
+}
+
+/* ---------- Newsletter ---------- */
+// one row per newsletter issue on the hub calendar, with the Mailchimp numbers typed on the hub (Analytics → Newsletter).
+// Delivered, bounce, open, click and unsubscribe rates are the sheet's formulas.
+const NL_COL = {date:1, subject:2, lead:3, leadLink:4, sponsor:5, recipients:6, hardBounces:7, softBounces:8, opens:11, clicks:13,
+  leadClicks:16, topLink:17, unsubscribes:18, spam:20, forwards:21, replies:22, newSubs:23, notes:24};
+function syncNewsletter(ss, tz, content, apply, changes){
+  const sh = ss.getSheetByName("Newsletter"); if (!sh) return 0;
+  const range = sh.getRange(2, 1, sh.getMaxRows() - 1, 24), values = range.getValues(), formulas = range.getFormulas();
+  const ctx = {values, formulas, dirty:new Set(), changes, first:2, tab:"Newsletter"};
+  const byId = Object.fromEntries(content.map(c => [c.id, c]));
+  const soon = Utilities.formatDate(new Date(Date.now() + 14 * 864e5), tz, "yyyy-MM-dd");
+  const used = r => values[r][0] !== "";
+  let nextFree = values.findIndex((row, r) => !used(r) && values.slice(r).every((x, i) => !used(r + i))), added = 0;
+  const issues = content.filter(c => c.platform === "Newsletter" && c.publishDate && c.publishDate <= soon).sort((a, b) => a.publishDate.localeCompare(b.publishDate));
+  for (const c of issues){
+    let r = values.findIndex((row, i) => used(i) && sheetYmd(row[0], tz) === c.publishDate);
+    if (r < 0){
+      if (nextFree < 0 || nextFree >= values.length) break;
+      r = nextFree++; added++;
+      changes.push({kind:"row", row:r + 2, what:`Newsletter · ${c.publishDate} · ${c.title}`});
+    }
+    const nl = c.nl || {}, lead = byId[((c.features || [])[0] || {}).postId];
+    const leadLink = lead ? Object.values(lead.postUrls || {}).find(Boolean) || lead.postUrl || "" : "";
+    const want = {...nl, date:hubDate(c.publishDate), subject:nl.subject || c.title, lead:lead ? lead.title : "", leadLink};
+    for (const [k, col] of Object.entries(NL_COL)) setCell(ctx, r, k, col, want[k], tz);
+  }
+  if (!apply || !ctx.dirty.size) return added;
+  const last = Math.max(...values.map((row, r) => used(r) ? r : -1)) + 1;
+  if (last > 0) writeBlocks(sh, ctx, [[1, 8], [11, 11], [13, 13], [16, 18], [20, 24]], last);
+  return added;
 }
 
 /* ---------- Instagram Monthly ---------- */

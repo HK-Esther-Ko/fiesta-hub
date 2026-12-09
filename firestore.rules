@@ -35,7 +35,8 @@ service cloud.firestore {
     match /content/{id} {
       allow update: if isMember() && myTeam() in resource.data.get('ownerIds', [])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'driveUrl', 'finalUrl', 'postUrl', 'postUrls', 'publishedAt',
-          'perf', 'perfWinner', 'pillar', 'hook', 'cta', 'founder', 'learned', 'features', 'updatedAt']);
+          'perf', 'perfWinner', 'pillar', 'hook', 'cta', 'founder', 'learned', 'features', 'updatedAt',
+          'formats', 'eventDate', 'repurposeTo', 'repurposeStatus', 'nl']);
     }
     // tasks: anyone adds their own; the people on it work on it; admins assign (one or more people) and edit any
     function owners(d) { return d.get('ownerIds', [d.get('ownerId', '')]); }

@@ -3,14 +3,17 @@
 `tools/sheet-sync.gs` lives inside Tayo's tracker sheet and copies the hub's posts and numbers into it.
 The hub is the source; the sheet follows it.
 
-**What it changes**
-- **Content Log**: one row per Instagram / LinkedIn post that has gone live. A row is matched by Hub ID (column AD), then by Link, then by date + title; a post with no row gets a new one at the bottom.
-  Numbers (views, followers, likes, comments, shares, saves, clicks) are filled when the hub has them.
-  Text (channel, format, title, founder, pillar, owner) is filled only when the cell is empty.
-- **Instagram Monthly**: the monthly totals from Analytics → Monthly (columns B–F, H, I).
-- **Settings**: adds "LinkedIn" to the Channel list.
+The team edits everything on the hub; the sheet is its copy, refreshed every 5 minutes.
 
-**What it never does**: delete a row, clear a cell, overwrite something someone typed, or touch a formula (scores, winners, ranks, G and J in Monthly).
+**What it changes** (for a column the hub keeps, the hub's value wins)
+- **Content Log**: one row per Instagram / LinkedIn post that has gone live, matched by Hub ID (column AD), then Link, then date + title; a post with no row gets a new one at the bottom.
+  Columns A–P (date, channel, format, title, founder, event date, pillar, link and the numbers), X Manual winner, Y–Z Repurpose, AB Notes. Owner (AA) is filled only when empty.
+  Edit them on the hub: Analytics → Sheet → All columns.
+- **Newsletter**: one row per newsletter issue on the calendar, with the Mailchimp numbers typed on the hub (Analytics → Newsletter → Newsletter numbers).
+- **Instagram Monthly**: the monthly totals from Analytics → Monthly (columns B–F, H, I).
+- **Settings**: channels, formats and pillars the hub uses join the dropdown lists.
+
+**What it never does**: delete a row, write a blank over a filled cell, or touch a formula (scores, medians, winners, ranks, rates).
 
 ## Setup (once, ~5 minutes)
 Use the Google account that owns the Firebase project (it reads the hub as that account). It needs edit access to the sheet.
