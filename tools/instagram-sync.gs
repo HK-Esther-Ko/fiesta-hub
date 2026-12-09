@@ -9,12 +9,15 @@
 // It never touches numbers someone typed in by hand for the same week.
 //
 // It works with either of Meta's two token kinds; the script tells them apart by themselves:
+//   • a system user token from a Meta business portfolio that has FIESTA's Instagram as an asset (no Facebook Page
+//     needed): Business settings → System users → Generate token, expiry "Never". Also set IG_USER_ID.
 //   • a Facebook Page token (Instagram API with Facebook login, for an Instagram account linked to a Facebook Page):
 //     made never-expiring once, nothing to renew. New Meta apps use this one (docs/INSTAGRAM-SYNC.md).
 //   • an Instagram token (the older "API setup with Instagram login"): lasts 60 days, renewed here every week.
 //
 // Secrets stay in Project Settings → Script Properties, never in this file:
 //   IG_TOKEN      the access token (see above)
+//   IG_USER_ID    the Instagram account's ID (Business settings → Accounts → Instagram accounts); needed with a system user token
 //   GRAPH_VERSION optional, e.g. v24.0 (Meta retires old versions after about two years)
 // It writes to Firestore as the Google account that runs it, so run it from an account that owns the Firebase project.
 
@@ -95,6 +98,7 @@ function renewToken(){
 }
 // the Instagram account to read: "me" with an Instagram token; with a Page token, the account linked to that Page
 function igUserId(token){
+  if (P.getProperty("IG_USER_ID")) return P.getProperty("IG_USER_ID").trim();
   if (isIgToken(token)) return "me";
   const page = graph("/me", {fields:"name,instagram_business_account"}, token);
   if (!page.instagram_business_account) throw new Error(`The token's Page (${page.name || "unknown"}) has no Instagram professional account linked. Use the token of the Page FIESTA's Instagram is linked to.`);
