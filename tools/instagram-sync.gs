@@ -10,14 +10,14 @@
 //
 // It works with either of Meta's two token kinds; the script tells them apart by themselves:
 //   • a system user token from a Meta business portfolio that has FIESTA's Instagram as an asset (no Facebook Page
-//     needed): Business settings → System users → Generate token, expiry "Never". Also set IG_USER_ID.
+//     needed): Business settings → System users → Generate token, expiry "Never".
 //   • a Facebook Page token (Instagram API with Facebook login, for an Instagram account linked to a Facebook Page):
 //     made never-expiring once, nothing to renew. New Meta apps use this one (docs/INSTAGRAM-SYNC.md).
 //   • an Instagram token (the older "API setup with Instagram login"): lasts 60 days, renewed here every week.
 //
 // Secrets stay in Project Settings → Script Properties, never in this file:
 //   IG_TOKEN      the access token (see above)
-//   IG_USER_ID    the Instagram account's ID (Business settings → Accounts → Instagram accounts); needed with a system user token
+//   IG_USER_ID    optional: the Instagram account's ID. Left out, the script finds it through the token's Page.
 //   GRAPH_VERSION optional, e.g. v24.0 (Meta retires old versions after about two years)
 // It writes to Firestore as the Google account that runs it, so run it from an account that owns the Firebase project.
 
@@ -100,9 +100,22 @@ function renewToken(){
 function igUserId(token){
   if (P.getProperty("IG_USER_ID")) return P.getProperty("IG_USER_ID").trim();
   if (isIgToken(token)) return "me";
-  const page = graph("/me", {fields:"name,instagram_business_account"}, token);
-  if (!page.instagram_business_account) throw new Error(`The token's Page (${page.name || "unknown"}) has no Instagram professional account linked. Use the token of the Page FIESTA's Instagram is linked to.`);
-  return page.instagram_business_account.id;
+  const cached = P.getProperty("IG_USER_ID_FOUND");
+  if (cached) return cached;
+  let id;
+  try {   // a Page token: "me" is the Page
+    const me = graph("/me", {fields:"name,instagram_business_account"}, token);
+    id = me.instagram_business_account && me.instagram_business_account.id;
+  } catch (e) {}
+  if (!id){   // a system user token: look through the Pages assigned to it
+    const pages = graph("/me/accounts", {fields:"name,instagram_business_account", limit:100}, token).data || [];
+    const hit = pages.find(p => p.instagram_business_account);
+    id = hit && hit.instagram_business_account.id;
+  }
+  if (!id) throw new Error("Couldn't find an Instagram account through this token. Give the system user the FIESTA Page and Instagram account (full control), or set IG_USER_ID in Script Properties.");
+  P.setProperty("IG_USER_ID_FOUND", id);
+  Logger.log("Instagram account ID: " + id);
+  return id;
 }
 function graph(path, params, token){
   const q = Object.keys(params).map(k => `${k}=${encodeURIComponent(params[k])}`).join("&");
