@@ -181,7 +181,7 @@ function crossPosts(rows){
   for (const r of rows) if (r.score != null){ if (!by.has(r.c.id)) by.set(r.c.id, {c:r.c, date:r.date}); by.get(r.c.id)[r.p] = r; }
   return [...by.values()].filter(x => TRACKED.every(p => x[p]));
 }
-export const verdict = r => r.winner ? ["win", "Winner"] : r.index == null ? ["none", "—"] : r.index >= 1 ? ["mid", "Above usual"] : ["low", "Below usual"];
+export const verdict = r => r.winner ? ["win", "Winner"] : r.index == null ? ["none", r.score == null ? "No numbers yet" : "First of its kind"] : r.index >= 1 ? ["mid", "Above usual"] : ["low", "Below usual"];
 const resultPill = r => { const [tone, label] = verdict(r); return h("span",{class:"res " + tone, title:explainIndex(r)}, label, r.index ? h("small",{}, ` ${r.index.toFixed(1)}×`) : null); };
 /* ---------- the page ---------- */
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
@@ -293,7 +293,8 @@ const SHEET_TIPS = {Views:"Views 7 days after it went up", "Views 24h":"Views th
   Shares:"Shares after 7 days", Saves:"Saves after 7 days (Instagram only)", Followers:"Account followers on the day you checked", Clicks:"Link clicks after 7 days",
   Result:"Winner = 1.5× the engagement of a usual post or more", "Event date":"The FIESTA event the post came from",
   "Mark winner":"Tick to count it as a winner even if the score is lower", "Repurpose to":"Where this post gets reused next", Notes:"What worked or didn't"};
-setHoldRender(() => S.view === "analytics" && !!document.activeElement?.closest?.(".sheet"));  // also the newsletter numbers
+// hold re-renders only while a cell is being typed in (a clicked button like "All columns" must still redraw)
+setHoldRender(() => S.view === "analytics" && !!document.activeElement?.matches?.(".sheet input:not([type=checkbox]), .sheet select, .sheet textarea"));
 export function viewSheet(){
   const {rows} = filtered(), cfg = funnelCfg(), wide = !!S.shAll;
   const term = (S.clQuery || "").toLowerCase();
@@ -455,7 +456,7 @@ function newsletterNumbers(){
     list.length ? h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl wide"},
       h("thead",{}, h("tr",{}, h("th",{},"Issue"), h("th",{},"Lead feature"), ...NL_FIELDS.map(([k, l, t]) => h("th",{class:t ? null : "num"}, l)), h("th",{class:"num"},"Open rate"), h("th",{class:"num"},"Click rate"))),
       h("tbody",{}, ...list.map(c => { const lead = S.content.find(x => x.id === (c.features || [])[0]?.postId);
-        return h("tr",{class:"sh-row"}, h("td",{class:"sh-date"}, fmtShort(c.publishDate)), h("td",{class:"sh-post"}, lead ? h("button",{class:"sh-title", type:"button", onclick:() => openPerf(lead.id)}, h("span",{}, lead.title)) : h("span",{class:"muted"},"Pick a winner above")),
+        return h("tr",{class:"sh-row"}, h("td",{class:"sh-date"}, fmtShort(c.publishDate)), h("td",{class:"sh-post"}, lead ? h("button",{class:"sh-title", type:"button", onclick:() => openPerf(lead.id)}, h("span",{}, lead.title)) : h("span",{class:"muted"}, c.id === nextIssue()?.id ? "Pick a winner above" : "—")),
           ...NL_FIELDS.map(([k, l, t]) => cell(c, k, l, !!t)), h("td",{class:"num"}, rate(c.nl?.opens, delivered(c))), h("td",{class:"num"}, rate(c.nl?.clicks, delivered(c)))); }))))
       : h("div",{class:"empty"},"Newsletters on the calendar show up here."));
   box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
