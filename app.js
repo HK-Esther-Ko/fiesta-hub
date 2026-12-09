@@ -282,8 +282,19 @@ function start(){
     S.messages = s.docs.map(d => ({id:d.id, ...d.data()})).reverse(); renderHeader(); updateThreads(); renderChatPanel();
   }, onErr);
   db.doc("config/links").onSnapshot(d => { S.links = d.exists ? d.data() : {}; renderMain(); }, onErr);
-  db.doc("config/meetings").onSnapshot(d => { S.meetCfg = d.exists ? d.data() : null; renderMain(); }, onErr);
+  db.doc("config/meetings").onSnapshot(d => { S.meetCfg = d.exists ? d.data() : null; moveMeetingToWednesday(); renderMain(); }, onErr);
   db.doc("config/funnel").onSnapshot(d => { S.funnelCfg = d.exists ? d.data() : null; renderHeader(); renderMain(); }, onErr);
+}
+// one-time change (Dec 2026): the media team meeting moved from Fridays to Wednesdays 1:30–2:15 PM, weekly from Dec 9.
+// The first admin to open the hub applies it; the flag stops it repeating. Links (Meet, meeting doc) are added in the
+// hub itself, never here: this repo is public. Safe to delete once the hub shows Wednesday meetings.
+let movingMeeting = false;
+async function moveMeetingToWednesday(){
+  const c = S.meetCfg || {};
+  if (!realAdmin() || S.preview || c.wedMove1209 || movingMeeting) return;
+  movingMeeting = true;
+  try{ await db.doc("config/meetings").set({...c, anchor:"2026-12-09", every:7, time:"1:30–2:15 PM", wedMove1209:true}); }
+  catch(e){ console.warn(e); movingMeeting = false; }
 }
 // security rules read ownerIds from each post, so an admin's session keeps them matching the fixed owner rules
 let syncing = false;
