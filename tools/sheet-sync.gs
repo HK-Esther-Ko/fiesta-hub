@@ -31,12 +31,22 @@ function onOpen(){
 }
 function previewHubSync(){ const r = runHubSync(false); SpreadsheetApp.getActive().toast(`${r.summary} Nothing was written; see the Sync preview tab.`, "Fiesta Hub", 10); }
 function syncHubToSheet(){ const r = runHubSync(true); SpreadsheetApp.getActive().toast(r.summary, "Fiesta Hub", 8); }
+// the 5-minute timer: first asks the hub whether anything changed since the last sync (one cheap query), and only
+// then reads everything. Keeps the hub well inside Firestore's free daily reads (50,000).
+function autoHubSync(){
+  const props = PropertiesService.getScriptProperties(), last = props.getProperty("HUB_LAST_SYNC") || "";
+  const started = new Date().toISOString();
+  const changed = !last || hubChangedSince("content", last) || hubChangedSince("kpis", last);
+  if (changed) runHubSync(true);
+  props.setProperty("HUB_LAST_SYNC", started);
+}
 function startHubSync(){
   stopHubSync();
-  ScriptApp.newTrigger("syncHubToSheet").timeBased().everyMinutes(5).create();
+  PropertiesService.getScriptProperties().deleteProperty("HUB_LAST_SYNC");
+  ScriptApp.newTrigger("autoHubSync").timeBased().everyMinutes(5).create();
   SpreadsheetApp.getActive().toast("The sheet now follows the hub every 5 minutes.", "Fiesta Hub", 6);
 }
-function stopHubSync(){ ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === "syncHubToSheet").forEach(t => ScriptApp.deleteTrigger(t)); }
+function stopHubSync(){ ScriptApp.getProjectTriggers().filter(t => ["syncHubToSheet", "autoHubSync"].includes(t.getHandlerFunction())).forEach(t => ScriptApp.deleteTrigger(t)); }
 
 function runHubSync(apply){
   const lock = LockService.getScriptLock();
@@ -227,6 +237,14 @@ function hubList(coll){
     token = r.nextPageToken || "";
   } while (token);
   return out;
+}
+// true when at least one document in the collection has updatedAt after the given time (reads at most one document)
+function hubChangedSince(coll, iso){
+  const res = UrlFetchApp.fetch(`${HUB_DOCS}:runQuery`, {method:"post", contentType:"application/json", muteHttpExceptions:true,
+    headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()},
+    payload:JSON.stringify({structuredQuery:{from:[{collectionId:coll}], where:{fieldFilter:{field:{fieldPath:"updatedAt"}, op:"GREATER_THAN", value:{stringValue:iso}}}, limit:1}})});
+  if (res.getResponseCode() >= 300) return true;   // can't tell: do the full sync
+  return JSON.parse(res.getContentText() || "[]").some(r => r.document);
 }
 function hubValue(v){
   if ("stringValue" in v) return v.stringValue; if ("integerValue" in v) return +v.integerValue; if ("doubleValue" in v) return v.doubleValue;
