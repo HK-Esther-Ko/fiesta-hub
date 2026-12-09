@@ -2,6 +2,7 @@
 // Opens as a floating panel (bottom right) instead of a full page.
 import { S, db, h, icon, avatar, isAdmin, nameOf, teamById, teamSorted, relTime, toast, dbErr, load, save, openDrawer, closeDrawer, field, input } from "./core.js";
 import { openTask, duePill } from "./requests.js";
+import { deleteThread } from "../firebase.js";
 
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const dmThread = (a, b) => "dm:" + [a, b].sort().join("|");
@@ -116,6 +117,16 @@ export function openChat(thread){
   const p = document.getElementById("chat-panel");
   p.hidden = false; renderChatPanel();
 }
+// admins can empty a direct-message conversation for both people (asks once more before deleting)
+function clearThreadButton(thread){
+  const wrap = h("span",{class:"row tight chat-clear"});
+  const reset = () => wrap.replaceChildren(h("button",{class:"link danger", type:"button", onclick:ask},"Delete conversation"));
+  const ask = () => wrap.replaceChildren(h("span",{class:"small"},"Delete every message here, for both of you?"),
+    h("button",{class:"btn sm danger", type:"button", onclick:async ev => { ev.target.disabled = true;
+      try{ const n = await deleteThread(thread); toast(`Deleted ${n} message${n === 1 ? "" : "s"}.`); }catch(e){ toast(dbErr(e)); reset(); } }},"Delete"),
+    h("button",{class:"btn sm ghost", type:"button", onclick:reset},"Cancel"));
+  reset(); return wrap;
+}
 export function renderChatPanel(){
   const p = document.getElementById("chat-panel"); if (!p || p.hidden) return;
   if (!canSee(current)) current = "general";
@@ -132,7 +143,9 @@ export function renderChatPanel(){
       h("div",{class:"chat-sec"},"Direct"),
       ...people.map(t => item(dmThread(S.meId, t.id), t.name, avatar(t, "sm")))),
     h("div",{class:"chat-main"},
-      h("div",{class:"chat-top"}, h("b",{}, threadTitle(current)), h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close chat", onclick:() => { p.hidden = true; }}, icon("close", 18))),
+      h("div",{class:"chat-top"}, h("b",{}, threadTitle(current)),
+        h("div",{class:"row tight"}, isAdmin() && current.startsWith("dm:") ? clearThreadButton(current) : null,
+          h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close chat", onclick:() => { p.hidden = true; }}, icon("close", 18)))),
       threadList(current), composer(current)));
   updateThreads();
   p.querySelector("textarea")?.focus();

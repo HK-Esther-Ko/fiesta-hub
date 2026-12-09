@@ -7,7 +7,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChang
   signInWithEmailAndPassword, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection as fsCollection, doc as fsDoc, setDoc, updateDoc, deleteDoc, getDoc, getDocs,
-  onSnapshot as fsOnSnapshot, query as fsQuery, orderBy as fsOrderBy, limit as fsLimit, FieldPath, writeBatch
+  onSnapshot as fsOnSnapshot, query as fsQuery, orderBy as fsOrderBy, limit as fsLimit, where as fsWhere, FieldPath, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, ADMIN_EMAILS } from "./config.js";
 
@@ -43,6 +43,7 @@ function docRef(ref){
 function queryRef(q){
   return {
     orderBy: (f, dir) => queryRef(fsQuery(q, fsOrderBy(f, dir || "asc"))),
+    where: (f, op, v) => queryRef(fsQuery(q, fsWhere(f, op, v))),
     limit: n => queryRef(fsQuery(q, fsLimit(n))),
     get: async () => wrapQuery(await getDocs(q)),
     onSnapshot: (next, err) => fsOnSnapshot(q, s => next(wrapQuery(s)), err)
@@ -57,6 +58,14 @@ function colRef(c){
 }
 
 export const db = { collection: p => colRef(fsCollection(fs, p)), doc: p => docRef(fsDoc(fs, p)) };
+// delete every message in one chat thread (admins only, per the rules); returns how many went
+export async function deleteThread(thread){
+  const snap = await getDocs(fsQuery(fsCollection(fs, "messages"), fsWhere("thread", "==", thread)));
+  for (let i = 0; i < snap.docs.length; i += 400){
+    const b = writeBatch(fs); snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit();
+  }
+  return snap.docs.length;
+}
 
 /* ---------- sign-in and access ---------- */
 export const onUser = cb => onAuthStateChanged(auth, cb);
