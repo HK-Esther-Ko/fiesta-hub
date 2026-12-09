@@ -50,3 +50,10 @@ export function alertNew(items){
   for (const x of fresh.slice(0, 5))
     reg.showNotification(x.label, {body:x.text.length > 140 ? x.text.slice(0, 140) + "…" : x.text, tag:keyOf(x), icon:"assets/icon-192.png", badge:"assets/icon-192.png", data:x.ref || null});
 }
+
+// a sample alert, five seconds after asking, so you can switch to another window first and see it arrive
+export function testAlert(){
+  if (!alertsOn() || !reg){ toast("Turn on desktop alerts first."); return; }
+  toast("A test alert arrives in 5 seconds. Switch to another window to see it like a real one.");
+  setTimeout(() => reg.showNotification("New post on Instagram", {body:"Test: this is what an alert from the FIESTA Hub looks like.", tag:"hub-test", icon:"assets/icon-192.png", badge:"assets/icon-192.png"}), 5000);
+}

@@ -17,7 +17,7 @@ import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
 import { needsNumbers, openPerf, funnelCfg } from "./js/funnel.js";
-import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts } from "./js/desktop.js";
+import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert } from "./js/desktop.js";
 
 // menu with sub-items that open underneath; each sub-item sets that page's state
 const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({behavior:"smooth", block:"start"}), 60);
@@ -127,7 +127,9 @@ document.getElementById("bell").onclick = () => {
     !n.length ? h("div",{class:"empty"},"You're all caught up.")
       : h("div",{}, now.length ? h("div",{class:"n-sec"},"Needs you") : null, ...now.map(row), recent.length ? h("div",{class:"n-sec"},"Recent") : null, ...recent.map(row)),
     canAlert() && !alertsOn() ? h("div",{class:"n-foot"}, h("span",{class:"small muted"},"Get these as desktop alerts, like Slack."),
-      h("button",{class:"btn sm", type:"button", onclick:async () => { if (await turnOnAlerts()) p.hidden = true; }},"Turn on")) : null);
+      h("button",{class:"btn sm", type:"button", onclick:async () => { if (await turnOnAlerts()) p.hidden = true; }},"Turn on"))
+    : alertsOn() ? h("div",{class:"n-foot"}, h("span",{class:"small muted"},"Desktop alerts are on."),
+      h("button",{class:"btn sm", type:"button", onclick:() => { p.hidden = true; testAlert(); }},"Send a test alert")) : null);
   p.hidden = false;
   if (recent.length) save("hub.nseen." + S.meId, recent[0].at);
   save(STICKY_KEY(), JSON.stringify(now.map(x => x.key)));
