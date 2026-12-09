@@ -14,7 +14,7 @@ const HUB_TRACKED = ["Instagram", "LinkedIn"];
 // Content Log columns (1-based) the sync may write; everything else (scores, winners, ranks, notes) stays the sheet's
 const COL = {date:1, channel:2, format:3, title:4, founder:5, pillar:7, link:8, views24:9, views:10, followers:11,
   likes:12, comments:13, shares:14, saves:15, clicks:16, owner:27, hubId:30};
-const TEXT_ONLY_IF_EMPTY = ["channel", "format", "title", "founder", "pillar", "owner"];
+const TEXT_ONLY_IF_EMPTY = ["channel", "format", "title", "founder", "pillar", "owner", "link", "hubId"];
 const NUMBERS = ["views24", "views", "followers", "likes", "comments", "shares", "saves", "clicks"];
 
 function onOpen(){
@@ -63,10 +63,12 @@ function syncContentLog(ss, tz, team, apply, changes){
     if (!used(r)) return;
     if (row[COL.hubId - 1]) byHub[row[COL.hubId - 1]] = r;
     if (row[COL.link - 1]) byLink[row[COL.link - 1]] = r;
-    byDayTitle[ymd(row[COL.date - 1]) + "|" + norm(row[COL.title - 1])] = r;
+    const key = ymd(row[COL.date - 1]) + "|" + norm(row[COL.title - 1]);
+    (byDayTitle[key] = byDayTitle[key] || []).push(r);
   });
   let nextFree = values.findIndex((row, r) => !used(r) && values.slice(r).every((x, i) => !used(r + i)));
   let added = 0;
+  const claimed = new Set();
   const today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
   for (const c of hubList("content")){
     const plats = (c.platforms && c.platforms.length ? c.platforms : [c.platform]).filter(p => HUB_TRACKED.includes(p));
@@ -78,12 +80,18 @@ function syncContentLog(ss, tz, team, apply, changes){
       const want = {date:hubDate(c.publishDate), channel:p, format:fmt === "Photo" ? "Photo post" : fmt, title:c.title, founder:c.founder || "",
         pillar:c.pillar || "", link, owner:team[(c.ownerIds || [])[0]] || "", hubId};
       NUMBERS.forEach(k => { if (typeof m[k] === "number") want[k] = m[k]; });
-      let r = byHub[hubId] ?? (link ? byLink[link] : undefined) ?? byDayTitle[c.publishDate + "|" + norm(c.title)];
+      // a row already tied to another post (or another channel of the same post) is never taken over
+      const free = x => x !== undefined && !claimed.has(x) && (!values[x][COL.hubId - 1] || values[x][COL.hubId - 1] === hubId)
+        && (!values[x][COL.channel - 1] || values[x][COL.channel - 1] === p);
+      let r = byHub[hubId];
+      if (r === undefined && link && free(byLink[link])) r = byLink[link];
+      if (r === undefined) r = (byDayTitle[c.publishDate + "|" + norm(c.title)] || []).find(free);
+      if (r !== undefined) claimed.add(r);
       const isNew = r === undefined;
       if (isNew){
         if (nextFree < 0 || nextFree >= values.length) break;    // the sheet is full; the rest waits for more rows
         r = nextFree++; added++;
-        byHub[hubId] = r;
+        byHub[hubId] = r; claimed.add(r);
         changes.push({kind:"row", row:r + 2, what:`${c.publishDate} · ${p} · ${c.title}`});
       }
       for (const [k, v] of Object.entries(want)){
