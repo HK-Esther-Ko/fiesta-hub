@@ -13,6 +13,7 @@ import "./js/sops.js";
 import "./js/cycle.js";
 import "./js/access.js";
 import { openItem, calView } from "./js/calendar.js";
+import { refreshOpenCard } from "./js/post.js";
 import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
@@ -282,7 +283,7 @@ function start(){
     linkMe(); renderHeader(); renderMain();
   }, onErr);
   live("team", "team", () => { linkMe(); maybeWelcome(); syncOwners(); });
-  live("content", "content", syncOwners); live("sops", "sops", renderNav); live("events", "events"); live("series", "series"); live("tasks", "tasks"); live("kpis", "kpis"); live("chats", "chats");
+  live("content", "content", () => { syncOwners(); setTimeout(refreshOpenCard); }); live("sops", "sops", renderNav); live("events", "events"); live("series", "series"); live("tasks", "tasks"); live("kpis", "kpis"); live("chats", "chats");
   db.collection("messages").orderBy("createdAt", "desc").limit(500).onSnapshot(s => {
     S.messages = s.docs.map(d => ({id:d.id, ...d.data()})).reverse(); renderHeader(); updateThreads(); renderChatPanel();
   }, onErr);

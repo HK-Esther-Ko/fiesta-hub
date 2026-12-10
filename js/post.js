@@ -209,6 +209,16 @@ function filesField(id, initial, locked, onChange){
 }
 
 /* ---------- the card ---------- */
+// the card that's open; when it was waiting to go up and the publisher changes it (Published, or back to Planned
+// with an error), the window refreshes by itself. Cards someone is editing are left alone.
+let openCard = null;
+export function refreshOpenCard(){
+  if (!openCard || !dlg?.open) return;
+  const raw = S.content.find(x => x.id === openCard.id);
+  if (!raw){ return; }
+  const now = chOf(normItem(raw), openCard.channel).state;
+  if (openCard.state === "scheduled" && now !== "scheduled") openItem(openCard.id, openCard.channel);
+}
 export function openItem(id, channel){
   if (!id){ openNewPost(); return; }
   const raw = S.content.find(x => x.id === id);
@@ -216,6 +226,7 @@ export function openItem(id, channel){
   const c = normItem(raw), work = canWork(c);
   const p = c.platforms.includes(channel) ? channel : c.platforms.find(q => chOf(c, q).state !== "published") || c.platforms[0];
   const x = chOf(c, p), ig = p === "Instagram", reopen = q => openItem(id, q || p);
+  openCard = {id, channel:p, state:x.state};
   if (S.cardEdit && S.cardEdit !== `${id}|${p}`) S.cardEdit = "";
   const showForm = work && (x.state !== "published" || S.cardEdit === `${id}|${p}`);
 
