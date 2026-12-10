@@ -30,7 +30,8 @@ export const badge = (p, state) => h("span",{class:"cs cs-" + state}, chLabel(p,
 // the first file, or the channel's icon until there is one
 export function thumb(c, cls, p){
   const m = (c.cover && {id:driveId(c.cover), url:c.cover}) || (c.media || [])[0], src = thumbOf(m);
-  const ph = () => h("span",{class:"th-ph", "aria-hidden":"true"}, icon(PLATFORMS[p || c.platforms[0]].icon, cls === "md" ? 22 : cls === "xs" ? 11 : 16));
+  const ch = p || c.platforms[0];
+  const ph = () => h("span",{class:"th-ph ph-" + ch, "aria-hidden":"true"}, icon(PLATFORMS[ch].icon, cls === "md" ? 22 : cls === "xs" ? 11 : 16));
   if (!src) return h("span",{class:"th " + (cls || "")}, ph());
   const img = h("img",{src, alt:"", loading:"lazy", referrerpolicy:"no-referrer"});
   img.onerror = () => img.replaceWith(ph());

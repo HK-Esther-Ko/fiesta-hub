@@ -1044,6 +1044,12 @@ html{overflow-x:hidden}
 .th img{width:100%; height:100%; object-fit:cover; display:block}
 .th.xs{width:18px; height:18px; border-radius:4px} .th.sm{width:44px; height:55px} .th.md{width:100%; aspect-ratio:4/5; border-radius:0}
 .th-ph{display:flex; align-items:center; justify-content:center; width:100%; height:100%}
+/* channel colours on the placeholder, like the apps' own icons (small) or a soft tint (big grid tiles) */
+.th-ph.ph-Instagram{background:radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); color:#fff}
+.th-ph.ph-LinkedIn{background:#0a66c2; color:#fff}
+.th-ph.ph-Newsletter{background:#ffe01b; color:#241c15}
+.th.md .th-ph.ph-Instagram{background:linear-gradient(160deg, #fff4f0, #fbe7f3); color:#d6249f}
+.th.md .th-ph.ph-LinkedIn{background:#eaf2fb; color:#0a66c2}
 .th-vid{position:absolute; right:4px; bottom:4px; font-size:10px; background:rgba(0,0,0,.55); color:#fff; border-radius:4px; padding:1px 4px}
 /* controls: fixed positions, nothing moves when the view changes */
 .cal-controls{padding-bottom:12px; border-bottom:1px solid var(--line); flex-wrap:nowrap}
