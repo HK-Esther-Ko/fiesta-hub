@@ -253,7 +253,11 @@ export function openItem(id, channel){
   const tabs = c.platforms.length > 1 ? h("div",{class:"row tight pm-tabs"}, ...c.platforms.map(q => h("button",{class:"btn sm pm-tab" + (q === p ? " active" : ""), type:"button", onclick:() => reopen(q)},
     icon(PLATFORMS[q].icon, 13), q, " ", badge(q, chOf(c, q).state)))) : null;
   const head = h("div",{class:"spread"}, h("h3",{}, p), badge(p, x.state));
-  const name = isAdmin() ? h("span",{class:"pm-name"}, c.title, h("button",{class:"icon-btn ghost pm-edit", type:"button", "aria-label":"Rename the post", title:"Name, category, who's featured", onclick:() => openSettings(id)}, "✎")) : c.title;
+  const name = c.title;
+  // the hub's own info about the post (name, category, who's featured, company): never sent to Instagram
+  const info = h("div",{class:"pm-info"},
+    h("div",{}, h("span",{class:"small muted"},"Hub info"), h("div",{class:"pm-info-l"}, [c.category, c.founder, c.company].filter(Boolean).join(" · ") || "No category or founder yet")),
+    isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:() => openSettings(id)}, "✎ Edit") : null);
   const menu = [isAdmin() ? ["Post settings", () => openSettings(id)] : null, ["Discussion & numbers", () => openExtras(id)],
     isAdmin() ? ["Delete post", () => deletePost(id), true] : null];
 
@@ -262,8 +266,9 @@ export function openItem(id, channel){
     modal(name, [h("div",{class:"pm-detail"}, leftBox, h("div",{class:"pm-fields"}, tabs, head,
       h("p",{class:"sub"}, when), x.caption ? h("p",{class:"pm-cap"}, x.caption) : h("p",{class:"muted small"},"No caption saved."),
       x.link ? h("a",{class:"btn sm", href:x.link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 13), `View on ${p} ↗`) : null,
-      ))],
-      [work ? h("button",{class:"btn", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }}, x.state === "published" ? "Edit hub notes" : "Edit") : null,
+      x.state === "published" && p !== "Newsletter" ? h("p",{class:"small muted", style:"margin:0"}, `It's up, so it can't be changed from here. To edit the caption or photos, open it in the ${p} app.`) : null,
+      info))],
+      [work && x.state !== "published" ? h("button",{class:"btn", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }}, "Edit") : null,
         h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu);
     return;
   }
@@ -402,7 +407,7 @@ export function openItem(id, channel){
       x.publishError ? h("p",{class:"small pm-err", role:"alert"}, "Last try didn't post: " + x.publishError) : null,
       x.publishNote ? h("p",{class:"small muted pm-hint"}, x.publishNote) : null,
       schedPanel,
-      hint))], foot, menu);
+      hint, info))], foot, menu);
   paint();
   if (!locked){
     const snap = () => JSON.stringify([cap.value, date.value, time.value, tz.value, fm?.value, cover?.value, tags?.value, loc?.value, collabs?.value, alt?.value, first?.value, feed?.checked, link.value]);
