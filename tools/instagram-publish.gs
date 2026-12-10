@@ -154,7 +154,16 @@ function scheduledCards(){
   return (Array.isArray(r) ? r : []).filter(x => x.document).map(x => ({id:x.document.name.split("/").pop(), ...fromFields(x.document.fields || {})}));
 }
 function heartbeat(){
-  try{ fsFetch(`${DOCS}/config/publisher?updateMask.fieldPaths=lastRun`, "patch", {fields:{lastRun:{stringValue:new Date().toISOString()}}}); }catch(e){}
+  const f = {lastRun:{stringValue:new Date().toISOString()}};
+  // every 30 minutes, also how many of Instagram's 24-hour posting allowance are used (the hub shows it on Access)
+  if (new Date().getMinutes() % 30 === 0){
+    try{
+      const token = renewToken(), r = graph(`/${igUserId(token)}/content_publishing_limit`, {fields:"quota_usage,config"}, token), d = (r.data || [])[0] || {};
+      f.igUsed = {integerValue:String(d.quota_usage || 0)}; f.igQuota = {integerValue:String((d.config && d.config.quota_total) || 100)};
+    }catch(e){}
+  }
+  const mask = Object.keys(f).map(k => "updateMask.fieldPaths=" + k).join("&");
+  try{ fsFetch(`${DOCS}/config/publisher?${mask}`, "patch", {fields:f}); }catch(e){}
 }
 function readDoc(path){
   try{ const d = fsFetch(`${DOCS}/${path}`, "get"); return fromFields(d.fields || {}); }

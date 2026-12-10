@@ -293,7 +293,7 @@ function start(){
   db.doc("config/meetings").onSnapshot(d => { S.meetCfg = d.exists ? d.data() : null; moveMeetingToWednesday(); renderMain(); }, onErr);
   // the hub's Instagram publisher: Schedule is offered only once it's switched on ({instagram:true})
   db.doc("config/publish").onSnapshot(d => { S.publishCfg = d.exists ? d.data() : null; if (S.view === "calendar") renderMain(); }, onErr);
-  db.doc("config/publisher").onSnapshot(d => { S.publisherRun = d.exists ? d.data().lastRun : ""; if (S.view === "access") renderMain(); }, onErr);
+  db.doc("config/publisher").onSnapshot(d => { S.publisherRun = d.exists ? d.data().lastRun : ""; S.publisher = d.exists ? d.data() : {}; if (S.view === "access") renderMain(); }, onErr);
   db.doc("config/funnel").onSnapshot(d => { S.funnelCfg = d.exists ? d.data() : null; renderHeader(); renderMain(); }, onErr);
 }
 // one-time change (Dec 2026): the media team meeting moved from Fridays to Wednesdays 1:30–2:15 PM, weekly from Dec 9.

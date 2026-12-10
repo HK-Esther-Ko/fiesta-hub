@@ -16,6 +16,7 @@ function viewAccess(){
     h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Access"), h("p",{class:"sub"},"Add each person's Google email before they sign in. Their name, role and level are set here, not by them.")),
       h("div",{class:"row"}, h("button",{class:"btn", type:"button", onclick:openPreview},"Preview as team member"), h("button",{class:"btn", type:"button", onclick:openImport},"Import data"), h("button",{class:"btn primary", type:"button", onclick:() => openAdd()},"+ Add email"))),
     publishCard(),
+    usageCard(),
     h("div",{class:"levels"}, ...LEVELS.map(([, l, d]) => h("div",{class:"card level"}, h("b",{}, l), h("span",{class:"small muted"}, d)))),
     h("div",{class:"card"}, h("div",{class:"acc-row head"}, h("span",{},"Email"), h("span",{},"Person"), h("span",{},"Level"), h("span",{})),
       ...(rows.length ? rows.map(a => {
@@ -35,6 +36,28 @@ export const robotOk = () => !!S.publisherRun && Date.now() - Date.parse(S.publi
 const robotText = () => !S.publisherRun ? "The publisher in Apps Script hasn't run yet: add instagram-publish and run setupPublishing."
   : robotOk() ? `Publisher running · last checked ${Math.max(0, Math.round((Date.now() - Date.parse(S.publisherRun)) / 60000))} min ago.`
   : `The publisher stopped: last checked ${new Date(S.publisherRun).toLocaleString("en-US", {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}. Run setupPublishing in Apps Script.`;
+// what the hub uses and roughly what it costs. Files: the sizes saved on each card (uploads only).
+// Free every month in US-CENTRAL1: 5 GB stored, about 100 GB downloaded; past that ~$0.026 per GB stored.
+// Only an estimate: downloads aren't counted here, and the real bill is in Google Cloud.
+const MBYTE = 1024 * 1024, GBYTE = MBYTE * 1024, FREE_GB = 5, PER_GB = 0.026;
+function usageCard(){
+  const files = S.content.flatMap(c => (c.media || []).filter(m => m.src === "upload"));
+  const bytes = files.reduce((n, m) => n + (m.size || 0), 0), gb = bytes / GBYTE;
+  const size = bytes < GBYTE ? `${(bytes / MBYTE).toFixed(bytes < 10 * MBYTE ? 1 : 0)} MB` : `${gb.toFixed(2)} GB`;
+  const cost = Math.max(0, gb - FREE_GB) * PER_GB;
+  const pct = Math.min(100, gb / FREE_GB * 100);
+  const used = S.publisher?.igUsed, quota = S.publisher?.igQuota || 100;
+  const meter = (label, val, sub, p) => h("div",{class:"use-m"}, h("span",{class:"small muted"}, label), h("b",{}, val),
+    p != null ? h("span",{class:"use-bar"}, h("i",{style:`width:${Math.max(p, 1)}%`})) : null, h("span",{class:"small muted"}, sub));
+  return h("div",{class:"card pad use"},
+    h("div",{class:"card-h flat"}, h("h3",{},"Usage & cost"),
+      h("a",{class:"link small", href:"https://console.cloud.google.com/billing/linkedaccount?project=fiesta-hub-68418", target:"_blank", rel:"noopener"},"Real bill in Google Cloud ↗")),
+    h("div",{class:"use-row"},
+      meter("This month (estimate)", cost < 0.01 ? "$0.00" : `$${cost.toFixed(2)}`, cost < 0.01 ? "Inside the free allowance" : "Over the free 5 GB", null),
+      meter("Files stored", size, `${files.length} file${files.length === 1 ? "" : "s"} · ${pct < 1 ? "under 1" : Math.round(pct)}% of the free 5 GB`, pct),
+      meter("Instagram posts, last 24 h", used == null ? "–" : `${used} / ${quota}`, "Instagram's daily limit for posting by API", used == null ? null : used / quota * 100)),
+    h("p",{class:"small muted", style:"margin:8px 0 0"},"Budget alerts email you at $1, $2.50, $4.50 and $5 a month. The estimate doesn't count downloads, which are free up to about 100 GB a month."));
+}
 // the one switch for posting to Instagram from the hub: off, nothing the hub schedules goes out
 function publishCard(){
   const on = !!S.publishCfg?.instagram;
