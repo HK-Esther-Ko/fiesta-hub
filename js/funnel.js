@@ -94,8 +94,10 @@ export function needsNumbers(onlyMine){
     if (age < 1 || age > 21) continue;
     for (const p of c.platforms.filter(x => TRACKED.includes(x))){
       const m = c.perf?.[p] || {};
-      if (age >= 7 && !hasWeek(m)) out.push({c, p, step:"7", age});
-      else if (age < 7 && m.views24 == null && !hasWeek(m)) out.push({c, p, step:"24", age});
+      // Instagram's numbers come in by themselves (the sync): ask a person only if they're still missing 2 days late
+      const late = p === "Instagram" ? 2 : 0;
+      if (age >= 7 + late && !hasWeek(m)) out.push({c, p, step:"7", age});
+      else if (age >= 1 + late && age < 7 && m.views24 == null && !hasWeek(m)) out.push({c, p, step:"24", age});
     }
   }
   return out;
