@@ -202,7 +202,7 @@ export function openItem(id, channel){
   const sameCap = p === "LinkedIn" && c.platforms.includes("Instagram") && !locked ? h("button",{class:"link", type:"button", onclick:() => { cap.value = chOf(c, "Instagram").caption; paint(); }},"Use the Instagram caption") : null;
   const finishTools = ig && x.finishInApp ? h("div",{class:"row tight"},
     h("button",{class:"btn sm", type:"button", onclick:() => copy(cap.value, "Caption")},"Copy caption"),
-    media.find(m => m.kind === "video") || media[0] ? h("a",{class:"btn sm", href:(media.find(m => m.kind === "video") || media[0]).url, target:"_blank", rel:"noopener"},"Open in Drive ↗") : null,
+    safeUrl((media.find(m => m.kind === "video") || media[0] || {}).url) ? h("a",{class:"btn sm", href:safeUrl((media.find(m => m.kind === "video") || media[0]).url), target:"_blank", rel:"noopener"},"Open in Drive ↗") : null,
     (x.tags || []).length ? h("button",{class:"btn sm", type:"button", onclick:() => copy(x.tags.map(t => "@" + t).join(" "), "Usernames")},"Copy tags") : null) : null;
 
   modal(c.title, [h("div",{class:"pm-detail"},
@@ -231,7 +231,7 @@ function filesPreview(c){
   const big = h("div",{class:"mp-big"});
   const show = i => { at = i; const m = list[i], src = thumbOf(m);
     const img = src ? h("img",{src, alt:m.name || "", referrerpolicy:"no-referrer"}) : null;
-    const file = () => h("a",{class:"mp-file", href:m.url, target:"_blank", rel:"noopener"}, m.kind === "video" ? "▶ Video" : "File", h("small",{},"Open in Drive ↗"));
+    const file = () => h("a",{class:"mp-file", href:safeUrl(m.url) || null, target:"_blank", rel:"noopener"}, m.kind === "video" ? "▶ Video" : "File", h("small",{},"Open in Drive ↗"));
     if (img) img.onerror = () => img.replaceWith(file());
     big.replaceChildren(...[img || file(), m.cover ? h("span",{class:"mp-tag"},"Cover") : null,
       list.length > 1 ? h("span",{class:"mp-count"}, `${i + 1} / ${list.length}`) : null].filter(Boolean)); };
