@@ -4,7 +4,7 @@ import { S, h, icon, isAdmin, registerView, setView, ymd, parse, today, addDays,
 import { openItem, weekAgenda } from "./calendar.js";
 import { openTask, taskRow } from "./requests.js";
 import { kpiRows, change, num, signed, monthLabel } from "./analytics.js";
-import { funnelRows, openPerf, explainIndex, needsNumbers } from "./funnel.js";
+import { funnelRows, openPerf, explainIndex, needsNumbers, fillNumbers } from "./funnel.js";
 import { CHANNELS, channelUrl } from "./drive.js";
 import { openMeeting, openMeetingSchedule, meetEvery } from "./meeting.js";
 
@@ -70,7 +70,7 @@ function todoCard(me, open, myPosts){
     n ? h("div",{class:"list"},
       ...myPosts.slice(0, 3).map(postRow),
       ...open.slice(0, 4).map(t => taskRow(t)),
-      owe.length ? h("button",{class:"item slim", type:"button", onclick:() => { S.anTab = "sheet"; setView("analytics"); }},
+      owe.length ? h("button",{class:"item slim", type:"button", onclick:() => { fillNumbers(owe); setView("analytics"); }},
         h("span",{class:"pf", style:"--c:var(--accent)"}, icon("analytics", 14)),
         h("div",{class:"item-b"}, h("div",{class:"t"}, `Add numbers to ${owe.length} post${owe.length === 1 ? "" : "s"}`), h("div",{class:"meta"},"Analytics → Sheet"))) : null)
       : h("div",{class:"empty"},"Nothing waiting on you. 🎉"),

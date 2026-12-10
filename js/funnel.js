@@ -101,6 +101,14 @@ export function needsNumbers(onlyMine){
   return out;
 }
 
+// open the Sheet with the posts that need numbers lit up (the empty cells to fill), fading after a few seconds
+export function fillNumbers(list){
+  S.shFocus = {list:list.map(x => ({id:x.c.id, p:x.p, step:x.step})), until:Date.now() + 6000, scrolled:false};
+  S.clQuery = ""; S.clWinners = false; S.fnPlat = "all"; S.anTab = "sheet";
+  if (list.some(x => x.step === "24")) S.shAll = true;   // the 24-hour column sits under All columns
+  if (S.fnPeriod === "year" && list.some(x => x.c.publishDate < today().slice(0, 4) + "-01-01")) S.fnPeriod = "30";
+}
+
 /* ---------- the live post, shown inside the hub ---------- */
 // Instagram and LinkedIn both offer an embed page for a public post; no account or API needed.
 // Instagram: instagram.com/p/<code>/ or /reel/<code>/ → /p/<code>/embed. LinkedIn: the activity or share number in the link.
@@ -293,7 +301,7 @@ export function viewFunnel(){
   return [
     h("div",{class:"db-sum"}, h("b",{}, rows.length), " posts · ", h("b",{}, winners.length), ` winner${winners.length === 1 ? "" : "s"} · `, h("b",{}, `${base}%`), " win rate",
       h("span",{class:"db-def"}, "Winner = 1.5× the engagement of a usual post or more")),
-    all.length ? h("button",{class:"db-todo", type:"button", onclick:toSheet},
+    all.length ? h("button",{class:"db-todo", type:"button", onclick:() => { fillNumbers(mine.length ? mine : all); renderMain(); }},
       h("b",{}, mine.length ? `You have ${mine.length} post${mine.length === 1 ? "" : "s"} to add numbers to` : `${all.length} post${all.length === 1 ? " needs" : "s need"} numbers`),
       h("span",{}, (mine.length ? mine : all).slice(0, 3).map(d => d.c.title.slice(0, 32)).join(" · ")), h("span",{class:"db-go"},"Open the sheet →")) : null,
     h("div",{class:"db-grid"},
@@ -353,6 +361,14 @@ export function viewSheet(){
   const tip = (td, r, label, perPlatform = true) => { const t = lastEditTip(r.c.id, perPlatform ? r.p : null, label); if (t){ td.title = t; td.classList.add("edited"); } return td; };
   const LABEL = Object.fromEntries(FIELDS);
   const numCell = (r, k) => {
+    const td = numCell0(r, k), f = needOf(r);
+    if (f && r.m?.[k] == null && (f.step === "24" ? k === "views24" : SHEET_MAIN.some(([x]) => x === k)) && !td.classList.contains("na")) td.classList.add("need");
+    return td;
+  };
+  // the posts to fill in, when you came from "Add numbers" (Home or the dashboard)
+  const fx = S.shFocus && Date.now() < S.shFocus.until ? S.shFocus : null;
+  const needOf = r => fx && fx.list.find(x => x.id === r.c.id && x.p === r.p);
+  const numCell0 = (r, k) => {
     const v = r.m?.[k];
     if (k === "saves" && r.p !== "Instagram") return h("td",{class:"num na", title:"LinkedIn doesn't show saves"},"");
     // the first week: Instagram's running number, greyed, until the 7-day number lands
@@ -416,7 +432,7 @@ export function viewSheet(){
       const inMonth = list.filter(x => x.date.slice(0, 7) === month), w = inMonth.filter(x => x.winner).length;
       body.push(h("tr",{class:"sh-month"}, h("td",{colspan:String(head.length)}, h("b",{}, parse(month + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"})),
         h("span",{}, `${inMonth.length} post${inMonth.length === 1 ? "" : "s"} · ${w} winner${w === 1 ? "" : "s"}`)))); }
-    body.push(h("tr",{class:"sh-row" + (r.winner ? " win" : ""), onclick:ev => { if (!ev.target.closest("input, select, a, button")) openPerf(r.c.id); }},
+    body.push(h("tr",{class:"sh-row" + (r.winner ? " win" : "") + (needOf(r) ? " need" : ""), onclick:ev => { if (!ev.target.closest("input, select, a, button")) openPerf(r.c.id); }},
       h("td",{class:"sh-date"}, fmtShort(r.date)),
       h("td",{class:"sh-post"}, h("button",{class:"sh-title", type:"button", title:"Open the post's numbers", onclick:() => openPerf(r.c.id)}, icon(PLATFORMS[r.p].icon, 13), h("span",{}, r.c.title)),
         h("span",{class:"sh-sub"}, [r.c.format, r.c.pillar].filter(Boolean).join(" · "))),
@@ -436,6 +452,17 @@ export function viewSheet(){
       h("br",{}), h("b",{},"Result: "), "Winner = 1.5× the engagement of a usual post or more (a usual post is the middle one from the 30 days before). Engagement counts likes, comments twice, shares and saves three times. Hover a result for the math."));
   // when the cursor leaves the sheet, catch up on any updates that arrived while typing
   box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
+  if (fx){
+    const first = !fx.scrolled; fx.scrolled = true;
+    setTimeout(() => {
+      const row = box.querySelector("tr.need");
+      if (!first || !row) return;
+      const r = row.getBoundingClientRect();   // bring it to the middle of the window only if it's out of sight
+      if (r.top < 80 || r.bottom > innerHeight) window.scrollTo({top:scrollY + r.top - innerHeight / 2, behavior:"smooth"});
+    }, 60);
+    // the light fades by itself
+    setTimeout(() => box.querySelectorAll(".need").forEach(e => e.classList.remove("need")), Math.max(0, fx.until - Date.now()));
+  }
   return [box];
 }
 

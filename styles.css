@@ -1227,7 +1227,7 @@ html{overflow-x:hidden}
 
 /* ---------- Home: winner + to-do on top, then this week, then what just went up and the month's numbers ---------- */
 .hm-top{display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:20px; align-items:stretch}
-.hm-bottom{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start; padding-top:22px; border-top:1px solid var(--line)}
+.hm-bottom{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:stretch; padding-top:22px; border-top:1px solid var(--line)}
 .hm-win{display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; padding:18px; align-items:center;
   background:linear-gradient(135deg, color-mix(in srgb, #f5b700 10%, var(--surface)), var(--surface) 60%)}
 .hm-win.empty-win{grid-template-columns:minmax(0,1fr)}
@@ -1251,3 +1251,10 @@ html{overflow-x:hidden}
 .hm-ns{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 18px; padding:4px 18px 14px}
 .hm-n b{font-size:22px; font-weight:800; font-variant-numeric:tabular-nums}
 @media (max-width:900px){ .hm-top,.hm-bottom{grid-template-columns:minmax(0,1fr)} .hm-win{grid-template-columns:120px minmax(0,1fr); gap:14px} .hm-pic{width:120px} .hm-x b{font-size:24px} }
+
+/* Sheet: the cells to fill in, lit up when you come from "Add numbers"; the light fades by itself */
+.sh-tbl td{transition:background-color 1.2s ease, box-shadow 1.2s ease}
+.sh-tbl tr.need td{background:color-mix(in srgb, #f5b700 9%, var(--surface))}
+.sh-tbl tr.need td.sh-post{box-shadow:inset 3px 0 0 #f5b700}
+.sh-tbl td.need{background:color-mix(in srgb, #f5b700 30%, var(--surface)); box-shadow:inset 0 0 0 2px #e0a800}
+.hm-bottom > .card{height:100%; box-sizing:border-box}
