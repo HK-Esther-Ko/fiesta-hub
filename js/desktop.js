@@ -18,7 +18,9 @@ export function setupDesktop(onOpen){
   window.addEventListener("appinstalled", () => { installEvent = null; paintInstall(); toast("Installed. Open FIESTA Hub from your taskbar or dock."); });
   paintInstall();
 }
-// "Install app" sits at the bottom of the menu until the hub is installed
+// "Install desktop app" shows in the profile menu until the hub is installed
+export const canInstall = () => !!installEvent && !matchMedia("(display-mode: standalone)").matches;
+export async function installApp(){ if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice.catch(() => null); installEvent = null; paintInstall(); }
 function paintInstall(){
   const slot = document.getElementById("install-slot"); if (!slot) return;
   const standalone = matchMedia("(display-mode: standalone)").matches;

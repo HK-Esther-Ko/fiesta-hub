@@ -38,7 +38,7 @@ export function openMeeting(day){
       h("button",{class:"btn primary", type:"button", onclick:async () => {
         const u = notesIn.value.trim();
         if (u && !safeUrl(u)){ msg.textContent = "Paste a full link that starts with https://"; return; }
-        try{ await db.doc("config/meetings").update({notes:{[d]:u}}); closeDrawer(); toast(u ? "Meeting doc linked." : "Link removed."); }catch(e){ msg.textContent = dbErr(e); }
+        try{ await db.doc("config/meetings").update({[`notes.${d}`]:u}); closeDrawer(); toast(u ? "Meeting doc linked." : "Link removed."); }catch(e){ msg.textContent = dbErr(e); }
       }},"Save link")), msg
   ]);
 }

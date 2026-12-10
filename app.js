@@ -19,14 +19,14 @@ import { openProfile } from "./js/team.js";
 import { openVillage } from "./js/village.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
 import { needsNumbers, openPerf, funnelCfg } from "./js/funnel.js";
-import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert } from "./js/desktop.js";
+import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert, canInstall, installApp } from "./js/desktop.js";
 
 // menu with sub-items that open underneath; each sub-item sets that page's state
 const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({behavior:"smooth", block:"start"}), 60);
 const NAV = [
   ["home","Home"],
   ["calendar","Calendar", () => [["month","Month"],["list","Week / List"],["grid","Instagram Grid"]].map(([k, l]) => [k, l, () => calView() === k, () => { S.calView = k; }])],
-  ["analytics","Analytics", () => [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
+  ["analytics","Analytics", () => [["overview","Overview"],["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
   ["requests","Requests", () => [["mine","For me"],["asked","I asked"],["all","Everyone"]].map(([k, l]) => [k, l, () => (S.reqFilter || "mine") === k, () => { S.reqFilter = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
   ["drive","Drive"],
@@ -93,7 +93,32 @@ document.getElementById("brand").onclick = () => {
   if (logoClicks.length >= 5){ logoClicks = []; openVillage(); return; }
   setView("home");
 };
-document.getElementById("me-btn").onclick = () => openProfile(false);
+// the profile menu (like Slack's): who you are, your profile and alerts, the desktop app, Access for admins, log out
+function openMeMenu(){
+  const old = document.getElementById("me-menu"); if (old){ old.remove(); return; }
+  const me = teamById(S.meId), btn = document.getElementById("me-btn");
+  const close = () => { menu.remove(); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc); btn.setAttribute("aria-expanded","false"); btn.focus(); };
+  const away = ev => { if (!menu.contains(ev.target) && !btn.contains(ev.target)) close(); };
+  const esc = ev => { if (ev.key === "Escape") close(); };
+  const item = (label, run, right, cls) => h("button",{class:"mm-i" + (cls ? " " + cls : ""), type:"button", role:"menuitem", onclick:() => { close(); run(); }}, h("span",{}, label), right || null);
+  const sub = [me?.role, isAdmin() ? "Admin" : null].filter(Boolean).join(" · ");
+  const menu = h("div",{id:"me-menu", class:"me-menu", role:"menu", "aria-label":"Your account"},
+    h("div",{class:"mm-head"}, avatar(me || {name:S.myEmail || "?"}, "md"),
+      h("div",{}, h("b",{}, me?.name || S.googleName || S.myEmail), h("span",{}, sub || S.myEmail))),
+    h("div",{class:"mm-sec"},
+      item("Profile", () => openProfile(false)),
+      canAlert() ? item("Desktop alerts", () => alertsOn() ? testAlert() : turnOnAlerts().then(() => renderHeader()), h("span",{class:"mm-r"}, alertsOn() ? "On · test" : "Off")) : null),
+    canInstall() || isAdmin() ? h("div",{class:"mm-sec"},
+      canInstall() ? item("Install desktop app", installApp) : null,
+      isAdmin() ? item("Access", () => setView("access"), h("span",{class:"mm-r"}, "Who can sign in")) : null) : null,
+    h("div",{class:"mm-sec"}, item("Log out", () => signOutUser())));
+  document.body.append(menu);
+  const r = btn.getBoundingClientRect();
+  menu.style.top = `${r.bottom + 8}px`; menu.style.right = `${Math.max(12, innerWidth - r.right)}px`;
+  btn.setAttribute("aria-expanded","true");
+  setTimeout(() => { document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", esc); menu.querySelector(".mm-i")?.focus(); }, 0);
+}
+document.getElementById("me-btn").onclick = openMeMenu;
 document.getElementById("signout").onclick = () => signOutUser();
 document.getElementById("chat-fab").onclick = () => { const p = document.getElementById("chat-panel"); if (p.hidden) openChat(); else p.hidden = true; };
 document.getElementById("scrim").onclick = () => { document.getElementById("drawer").hidden = true; document.getElementById("scrim").hidden = true; };

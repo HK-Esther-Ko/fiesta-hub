@@ -33,7 +33,7 @@ function winnerCard(){
       h("div",{class:"hm-win-b"}, h("span",{class:"hm-kicker"},"🏆 Winner · last 30 days"),
         h("h3",{},"No winner yet"),
         h("p",{class:"muted"}, "A winner gets 1.5× the engagement of a usual post. " + (waiting ? `${waiting} post${waiting === 1 ? " is" : "s are"} still collecting numbers.` : "Numbers come in 7 days after a post goes up.")),
-        h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => { S.anTab = "dashboard"; setView("analytics"); }},"See all posts"))));
+        h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => { S.anTab = "instagram"; S.igSub = "wins"; setView("analytics"); }},"See all posts"))));
   }
   const c = r.c, m = r.m || {}, pic = c.igThumb || firstThumb(c), url = safeUrl(c.postUrls?.[r.p] || c.postUrl);
   const img = pic ? h("img",{src:pic, alt:"", loading:"lazy", referrerpolicy:"no-referrer"}) : null;
@@ -50,7 +50,7 @@ function winnerCard(){
       h("div",{class:"row tight"},
         h("button",{class:"btn sm", type:"button", onclick:() => openPerf(c.id)},"See the numbers"),
         url ? h("a",{class:"btn sm ghost", href:url, target:"_blank", rel:"noopener"},`Open on ${r.p} ↗`) : null,
-        wins.length > 1 ? linkBtn(`All ${wins.length} winners`, () => { S.anTab = "dashboard"; setView("analytics"); }) : null)));
+        wins.length > 1 ? linkBtn(`All ${wins.length} winners`, () => { S.anTab = "instagram"; S.igSub = "wins"; setView("analytics"); }) : null)));
 }
 // what's waiting on me: requests, my posts this week that aren't up, and posts I owe numbers for
 function todoCard(me, open, myPosts){

@@ -1,6 +1,7 @@
-// Analytics: the content funnel (js/funnel.js) and the monthly Instagram account totals, entered by hand once a month.
-import { S, db, h, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
-import { viewFunnel, viewSheet, viewNewsletterPicks, postMonthCharts, filterBar, funnelRows } from "./funnel.js";
+// Analytics: Overview, Instagram (Wins, the Sheet, the monthly account totals), LinkedIn and Newsletter (coming soon).
+import { S, db, h, icon, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
+import { viewSheet, viewNewsletterPicks, filterBar, funnelRows, filtered } from "./funnel.js";
+import { viewOverview, viewWins } from "./insights.js";
 
 export const METRICS = [
   ["igNewFollowers","New followers","Insights → Followers → follows minus unfollows for the month"],
@@ -61,62 +62,71 @@ export function lineChart(rows, key, size){
   return wrap;
 }
 
-// four tabs: a one-screen dashboard, the raw sheet (edit in place), newsletter picks, and monthly totals
-const AN_TABS = [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]];
-export const anTab = () => AN_TABS.some(([k]) => k === S.anTab) ? S.anTab : "dashboard";
+// tabs: Overview (every channel, light), Instagram (Wins · Sheet · Account), LinkedIn and Newsletter (coming soon)
+const AN_TABS = [["overview","Overview"],["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]];
+const SOON = new Set(["linkedin","newsletter"]);
+const BRAND = {instagram:["#E1306C","instagram"], linkedin:["#0A66C2","linkedin"], newsletter:["#1b1d22","newsletter"]};
+// older links and buttons still say dashboard / sheet / picks / monthly
+const LEGACY = {dashboard:["overview"], funnel:["overview"], sheet:["instagram","sheet"], picks:["newsletter"], monthly:["instagram","account"]};
+export const anTab = () => {
+  const old = LEGACY[S.anTab]; if (old){ S.anTab = old[0]; if (old[1]) S.igSub = old[1]; }
+  return AN_TABS.some(([k]) => k === S.anTab) ? S.anTab : "overview";
+};
+const IG_SUBS = [["wins","Wins"],["sheet","Sheet"],["account","Account"]];
+export const igSub = () => IG_SUBS.some(([k]) => k === S.igSub) ? S.igSub : "wins";
+const chIcon = (k, size) => h("span",{class:"ax-ico" + (size ? " lg" : ""), style:`background:${BRAND[k][0]}`}, icon(BRAND[k][1], size || 12));
 function viewAnalytics(){
   const tab = anTab();
-  const tabs = h("div",{class:"tabs"}, ...AN_TABS.map(([k, l]) =>
-    h("button",{class:"tab", type:"button", "aria-selected":String(k === tab), onclick:() => { S.anTab = k; renderMain(); }}, l)));
-  const head = h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"How our Instagram and LinkedIn posts are doing, which ones won, and what to do more of.")));
-  const top = tab === "picks" || tab === "monthly" ? tabs : h("div",{class:"an-tabs"}, tabs, filterBar(funnelRows()));
-  if (tab === "dashboard") return [head, top, ...viewFunnel()];
-  if (tab === "sheet") return [head, top, ...viewSheet()];
-  if (tab === "picks") return [head, top, ...viewNewsletterPicks()];
-  return [head, top, postMonthCharts(), ...viewMonthly()];
+  const nav = h("nav",{class:"ax-nav", "aria-label":"Channels"}, ...AN_TABS.map(([k, l]) =>
+    h("button",{type:"button", "aria-current":k === tab ? "page" : null, onclick:() => { S.anTab = k; renderMain(); }},
+      k === "overview" ? null : chIcon(k), l, SOON.has(k) ? h("span",{class:"ax-soon"},"Soon") : null)));
+  const head = h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics")));
+  const soon = (k, title, text) => h("section",{class:"ax-panel ax-soonbox"}, chIcon(k, 18), h("h3",{}, title), h("p",{}, text));
+  if (tab === "overview"){ S.fnPlat = "Instagram"; return [head, nav, ...viewOverview()]; }
+  if (tab === "linkedin"){ S.fnPlat = "LinkedIn";
+    return [head, nav, soon("linkedin","LinkedIn analytics are coming soon","We're deciding how to bring LinkedIn's numbers in. Until then you can still type them in below, or in a post's Numbers tab."),
+      h("div",{class:"ax-head"}, h("h3",{},"LinkedIn sheet"), filterBar(funnelRows(), true)), ...viewSheet()]; }
+  if (tab === "newsletter") return [head, nav, soon("newsletter","Newsletter analytics are coming soon","Mailchimp numbers will show here later. Picking winners for the next issue works already, below."), ...viewNewsletterPicks()];
+  // Instagram
+  S.fnPlat = "Instagram";
+  const sub = igSub(), {rows, scored} = filtered();
+  const count = {wins:new Set(scored.filter(r => r.winner).map(r => r.c.id)).size, sheet:rows.length};
+  const subnav = h("nav",{class:"ax-subnav", "aria-label":"Instagram"}, ...IG_SUBS.map(([k, l]) =>
+    h("button",{type:"button", "aria-current":k === sub ? "page" : null, onclick:() => { S.igSub = k; renderMain(); }}, l, count[k] != null ? h("b",{}, count[k]) : null)));
+  const right = sub === "account" ? (isAdmin() ? h("button",{class:"btn", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null) : filterBar(funnelRows(), true);
+  const sub2 = {wins:"Winners get 1.5× a usual post, or are ticked in the Sheet", sheet:"Tick Winner to pick a win · edits save by themselves · the Google Sheet copies this every 5 minutes",
+    account:"Whole-account totals from Instagram Insights, entered once a month"}[sub];
+  return [head, nav, h("div",{class:"ax-subrow"}, subnav, h("span",{class:"ax-sub"}, sub2), right),
+    ...(sub === "wins" ? viewWins() : sub === "sheet" ? viewSheet() : viewAccount())];
 }
-function viewMonthly(){
+// Instagram · Account: the monthly Insights totals, one chart for every measure, and what we tried that month
+const STRIP = [["igViews","Views"],["igInteractions","Interactions"],["igNewFollowers","New followers"],["igProfileVisits","Profile visits"],["igLinkClicks","Bio link clicks"]];
+function viewAccount(){
   const rows = kpiRows();
-  const cur = rows.find(r => r.id === S.kpiMonth) || rows[rows.length - 1];
-  const idx = rows.indexOf(cur);
-  const cmp = S.kpiCompare === "none" ? null : (rows.find(r => r.id === S.kpiCompare && r.id !== cur?.id) || rows[idx - 1]);
-  const vs = cmp ? monthLabel(cmp.id) : "";
-  const monthSel = (val, onPick, exclude, allowNone) => { const s = h("select",{"aria-label":"Month", onchange:ev => onPick(ev.target.value)},
-    ...(allowNone ? [h("option",{value:""},"No comparison")] : []), ...rows.slice().reverse().filter(r => r.id !== exclude).map(r => h("option",{value:r.id}, monthLabel(r.id, true)))); s.value = val || ""; return s; };
-  const kpi = (n, title, why, key, unit, sub) => h("section",{class:"card kpi"},
-    h("div",{class:"kpi-h"}, h("span",{class:"kpi-n"}, n), h("h3",{}, title)), h("p",{class:"kpi-why"}, why),
-    h("div",{class:"kpi-big"}, key === "igNewFollowers" ? signed(cur?.[key]) : num(cur?.[key]), h("span",{class:"kpi-unit"}, unit)),
-    sub ? h("div",{class:"kpi-sub"}, sub) : null,
-    cmp ? h("div",{class:"kpi-vs"}, `${vs}: ${key === "igNewFollowers" ? signed(cmp[key]) : num(cmp[key])}`) : null,
-    deltaEl(cur?.[key], cmp?.[key], vs));
-  const overall = (title, key) => h("section",{class:"card kpi slim"}, h("h3",{}, title),
-    h("div",{class:"kpi-big"}, num(cur?.[key])), cmp ? h("div",{class:"kpi-vs"}, `${vs}: ${num(cmp[key])}`) : null, deltaEl(cur?.[key], cmp?.[key], vs));
+  if (!rows.length) return [h("section",{class:"ax-panel ax-soonbox"}, h("h3",{},"No months yet"), h("p",{},"Add last month's numbers from Instagram Insights to start this page."),
+    isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null)];
+  const cur = rows.find(r => r.id === S.kpiMonth) || rows[rows.length - 1], prev = rows[rows.indexOf(cur) - 1];
+  const sel = h("select",{class:"an-sel", "aria-label":"Month", onchange:ev => { S.kpiMonth = ev.target.value; renderMain(); }},
+    ...rows.slice().reverse().map(r => h("option",{value:r.id}, monthLabel(r.id, true)))); sel.value = cur.id;
+  const key = METRICS.some(([k]) => k === S.acKey) ? S.acKey : "igViews";
   return [
-    h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Analytics"), h("p",{class:"sub"},"Growth, shares and conversion are the baseline for judging every content experiment.")),
-      isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null),
-    !rows.length ? h("div",{class:"card empty-big"}, h("h3",{},"No months yet"), h("p",{class:"muted"},"Add last month's numbers from Instagram Insights to start the dashboard."),
-      isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null) : null,
-    cur ? h("div",{class:"compare-bar"}, h("span",{class:"lbl"},"Month"), monthSel(cur.id, v => { S.kpiMonth = v; S.kpiCompare = ""; renderMain(); }),
-      h("span",{class:"lbl"},"compared with"), monthSel(cmp?.id, v => { S.kpiCompare = v || "none"; renderMain(); }, cur.id, true)) : null,
-    cur ? h("div",{class:"sec-h"}, h("h3",{},"Monthly KPIs")) : null,
-    cur ? h("div",{class:"kpis"},
-      kpi("1","Growth","Month-over-month follower growth.","igNewFollowers"," new followers"),
-      kpi("2","Shares","How often content is shared. Shares and saves drive organic reach.","igShares"," shares", cur.igSaves != null ? `${num(cur.igSaves)} saves` : null),
-      kpi("3","Conversion","Bio link clicks that move people to the FIESTA website.","igLinkClicks"," link clicks", cur.igClickRate != null ? `${cur.igClickRate}% of ${num(cur.igProfileVisits)} profile visits` : null)) : null,
-    cur ? h("div",{class:"sec-h"}, h("h3",{},"Overall")) : null,
-    cur ? h("div",{class:"kpis two"}, overall("Total views","igViews"), overall("Total interactions","igInteractions")) : null,
-    rows.length >= 2 ? h("div",{class:"sec-h"}, h("h3",{},"Trends")) : null,
-    rows.length >= 2 ? h("div",{class:"kpis"}, ...[["igNewFollowers","Growth"],["igShares","Shares"],["igLinkClicks","Conversion"]].map(([k, t]) =>
-      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{}, t)), h("div",{class:"pad-x"}, lineChart(rows, k, {w:340, h:180}))))) : null,
-    cur ? h("div",{class:"card"}, h("div",{class:"card-h"}, h("h3",{}, `Experiments · ${monthLabel(cur.id, true)}`), isAdmin() ? h("button",{class:"link", type:"button", onclick:() => openKpi(cur.id)},"Edit") : null),
-      h("div",{class:"exp"}, h("div",{}, h("div",{class:"lbl"},"What we tested"), h("p",{}, cur.experiment || "Nothing logged.")),
-        h("div",{}, h("div",{class:"lbl"},"What we learned / try next"), h("p",{}, cur.notes || "—")))) : null,
-    rows.length ? h("details",{class:"card fold"}, h("summary",{}, "All months"),
+    h("section",{class:"ax-strip"}, ...STRIP.map(([k, l]) => { const d = change(cur[k], prev?.[k]);
+      return h("div",{}, h("span",{class:"ax-sub"}, l), h("b",{}, k === "igNewFollowers" ? signed(cur[k]) : num(cur[k])),
+        h("small",{class:d ? (d.up ? "up" : "down") : "ax-sub"}, d ? `${d.text} vs ${monthLabel(prev.id)}` : prev ? `no ${monthLabel(prev.id)} number` : "first month")); })),
+    h("div",{class:"ax-mid"},
+      h("section",{class:"ax-panel"},
+        h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...METRICS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === key), onclick:() => { S.acKey = k; renderMain(); }}, l))),
+        lineChart(rows, key)),
+      h("aside",{class:"ax-panel ax-exp"}, h("div",{class:"ax-exp-h"}, sel, isAdmin() ? h("button",{class:"link", type:"button", onclick:() => openKpi(cur.id)},"Edit") : null),
+        h("h4",{},"What we tested"), h("p",{}, cur.experiment || "Nothing logged."),
+        h("h4",{},"What we learned / try next"), h("p",{}, cur.notes || "—"),
+        cur.igClickRate != null ? h("p",{class:"ax-sub"}, `${cur.igClickRate}% of profile visits clicked the bio link.`) : null)),
+    h("details",{class:"ax-fold"}, h("summary",{}, "All months"),
       h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
         h("thead",{}, h("tr",{}, h("th",{},"Month"), ...METRICS.map(([, l]) => h("th",{}, l)), h("th",{},"Click rate"), isAdmin() ? h("th",{}) : null)),
         h("tbody",{}, ...rows.slice().reverse().map(r => h("tr",{}, h("td",{}, h("b",{}, monthLabel(r.id, true))),
           ...METRICS.map(([k]) => h("td",{class:"mono"}, k === "igNewFollowers" ? signed(r[k]) : num(r[k]))), h("td",{class:"mono"}, r.igClickRate == null ? "—" : r.igClickRate + "%"),
-          isAdmin() ? h("td",{}, h("button",{class:"link", type:"button", onclick:() => openKpi(r.id)},"Edit")) : null)))))) : null
+          isAdmin() ? h("td",{}, h("button",{class:"link", type:"button", onclick:() => openKpi(r.id)},"Edit")) : null))))))
   ];
 }
 function openKpi(id){
