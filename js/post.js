@@ -263,7 +263,7 @@ export function openItem(id, channel){
       h("p",{class:"sub"}, when), x.caption ? h("p",{class:"pm-cap"}, x.caption) : h("p",{class:"muted small"},"No caption saved."),
       x.link ? h("a",{class:"btn sm", href:x.link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 13), `View on ${p} ↗`) : null,
       ))],
-      [work ? h("button",{class:"btn", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }},"Edit") : null,
+      [work ? h("button",{class:"btn", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }}, x.state === "published" ? "Edit hub notes" : "Edit") : null,
         h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu);
     return;
   }
@@ -313,7 +313,8 @@ export function openItem(id, channel){
   const offMsg = "Posting from the hub is off. An admin can turn it on on the Access page.";
   const postMiss = () => ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), {...read(), date:"", time:""}).filter(m => !/^a (date|time)/.test(m));
   const go = (when, note) => save({state:"scheduled", scheduledAt:when, scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false}, note);
-  const hubPost = ig && !x.finishInApp && !locked;
+  const isUp = x.state === "published";
+  const hubPost = ig && !x.finishInApp && !locked && !isUp;   // never offer to post something that's already up
   // Post now (the main button, like Instagram's Share): up within a minute or two; asks first, it's public
   const nowBtn = hubPost ? h("button",{class:"btn primary", type:"button", onclick:async () => {
     const miss = postMiss();
@@ -349,6 +350,7 @@ export function openItem(id, channel){
         : `Goes up ${fmt(x.date)} · ${timeText(x.time, x.tz)}. To change it, cancel the schedule first.`;
       return;
     }
+    if (isUp){ hint.textContent = ""; return; }
     if (!ig){ hint.textContent = p === "LinkedIn" ? "Post it on LinkedIn, then paste its link under Options. That marks it Published." : "Send it from Mailchimp, then paste the archive link under Options. That marks it Sent."; return; }
     if (x.finishInApp){ hint.textContent = "You'll add the music and post it from the Instagram app. It's marked Published once the hub sees it."; return; }
     const miss = postMiss();
@@ -378,6 +380,7 @@ export function openItem(id, channel){
   modal(name, [h("div",{class:"pm-detail"},
     leftBox,
     h("div",{class:"pm-fields"}, tabs, head,
+      isUp ? h("p",{class:"pm-note"}, h("b",{},"Already on " + p + ". "), "Changes here only update the hub and the Sheet. To change the caption or photos people see, edit the post in the " + p + " app.") : null,
       h("div",{class:"pm-l"}, h("span",{class:"pm-lt"}, "Photos & videos", c.platforms.length > 1 ? h("small",{}," · shared by every channel") : null), ff.el),
       lbl("Caption", cap, h("span",{class:"pm-x"}, sameCap, count)),
       finishTools,
