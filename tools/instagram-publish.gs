@@ -39,6 +39,7 @@ function checkPublishing(){
 }
 
 function publishDue(){
+  heartbeat();                                                // the hub shows "last checked … ago", so you can see it's running
   const cfg = readDoc("config/publish");
   if (!cfg || cfg.instagram !== true) return;                 // the switch in the hub is off
   const lock = LockService.getScriptLock();
@@ -151,6 +152,9 @@ function scheduledCards(){
   const r = fsFetch(`${DOCS}:runQuery`, "post", {structuredQuery:{from:[{collectionId:"content"}],
     where:{fieldFilter:{field:{fieldPath:"ch.Instagram.state"}, op:"EQUAL", value:{stringValue:"scheduled"}}}}});
   return (Array.isArray(r) ? r : []).filter(x => x.document).map(x => ({id:x.document.name.split("/").pop(), ...fromFields(x.document.fields || {})}));
+}
+function heartbeat(){
+  try{ fsFetch(`${DOCS}/config/publisher?updateMask.fieldPaths=lastRun`, "patch", {fields:{lastRun:{stringValue:new Date().toISOString()}}}); }catch(e){}
 }
 function readDoc(path){
   try{ const d = fsFetch(`${DOCS}/${path}`, "get"); return fromFields(d.fields || {}); }

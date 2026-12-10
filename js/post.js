@@ -8,6 +8,7 @@ import { threadList, composer, updateThreads } from "./chat.js";
 import { prepSection } from "./requests.js";
 import { perfSection, postPreview } from "./funnel.js";
 import { uploadFile, removeFile } from "../firebase.js";
+import { robotOk } from "./access.js";
 
 const CAP_MAX = {Instagram:2200, LinkedIn:3000};
 const TZS = [["America/Chicago","Central"],["America/New_York","Eastern"],["America/Denver","Mountain"],["America/Los_Angeles","Pacific"],["Asia/Seoul","Korea"]];
@@ -280,41 +281,62 @@ export function openItem(id, channel){
 
   // the bottom buttons, by state
   const on = !!S.publishCfg?.instagram;
-  const schedBtn = ig && !x.finishInApp ? h("button",{class:"btn primary", type:"button", onclick:async () => {
-    const y = read(), miss = missing(c, fmNow(), ff.get(), y);
-    if (miss.length){ hint.textContent = "To schedule, add " + miss.join(", ") + "."; return; }
-    if (!on){ await save(null, "Saved. Auto-posting isn't switched on yet, so it stays Planned."); return; }
-    await save({state:"scheduled", scheduledAt:zonedIso(y.date, y.time, y.tz), scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false},
-      `Scheduled for ${fmt(y.date)} · ${timeText(y.time, y.tz)}.`);
-  }}, locked ? "Update schedule" : "Schedule") : null;
-  // Post now: goes up within a minute or two (the publisher checks every minute); asks first, it's public
-  const nowBtn = ig && on && !x.finishInApp ? h("button",{class:"btn", type:"button", onclick:async () => {
-    const miss = ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), {...read(), date:"x", time:"x"}).filter(m => !/^a (date|time)/.test(m));
+  const offMsg = "Posting from the hub is off. An admin can turn it on on the Access page.";
+  const postMiss = () => ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), {...read(), date:"", time:""}).filter(m => !/^a (date|time)/.test(m));
+  const go = (when, note) => save({state:"scheduled", scheduledAt:when, scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false}, note);
+  const hubPost = ig && !x.finishInApp && !locked;
+  // Post now (the main button, like Instagram's Share): up within a minute or two; asks first, it's public
+  const nowBtn = hubPost ? h("button",{class:"btn primary", type:"button", onclick:async () => {
+    const miss = postMiss();
     if (miss.length){ hint.textContent = "To post, add " + miss.join(", ") + "."; return; }
+    if (!on){ hint.textContent = offMsg; return; }
     if (!confirm(`Post “${c.title}” on FIESTA's Instagram now?\n\nIt goes up within a couple of minutes and everyone can see it.`)) return;
     const t = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone:tz.value, hourCycle:"h23", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit"})
       .formatToParts(new Date()).map(q => [q.type, q.value]));
     date.value = `${t.year}-${t.month}-${t.day}`; time.value = `${t.hour}:${t.minute}`;
-    await save({state:"scheduled", scheduledAt:new Date().toISOString(), scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false},
-      "Posting now. It'll show as Published in a minute or two.");
+    await go(new Date().toISOString(), "Posting now. It'll show as Published in a minute or two.");
   }},"Post now") : null;
+  // Schedule…: opens the date and time underneath; its own button confirms
+  const schedHint = h("p",{class:"small muted pm-hint", role:"status"});
+  const schedPanel = hubPost ? h("div",{class:"pm-sched", hidden:true},
+    h("div",{class:"pm-sched-h"}, h("b",{},"Schedule"), h("button",{class:"link", type:"button", onclick:() => { schedPanel.hidden = true; }},"Close")),
+    h("div",{class:"pm-pair"}, lbl("Date", date), lbl(`Time (${tzShort(tz.value)})`, time)),
+    schedHint,
+    h("button",{class:"btn primary", type:"button", onclick:async () => {
+      const y = read(), miss = ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), y);
+      if (miss.length){ schedHint.textContent = "To schedule, add " + miss.join(", ") + "."; return; }
+      if (!on){ schedHint.textContent = offMsg; return; }
+      await go(zonedIso(y.date, y.time, y.tz), `Scheduled for ${fmt(y.date)} · ${timeText(y.time, y.tz)}.`);
+    }},"Schedule")) : null;
+  const schedOpen = hubPost ? h("button",{class:"btn", type:"button", onclick:() => { schedPanel.hidden = !schedPanel.hidden; if (!schedPanel.hidden) time.focus(); }},"Schedule…") : null;
   const paint = () => {
     const n = cap.value.length, max = CAP_MAX[p];
     count.textContent = max ? `${n.toLocaleString("en-US")} / ${max.toLocaleString("en-US")}` : ""; count.classList.toggle("bad", !!max && n > max);
-    if (locked){ hint.textContent = `Goes up ${fmt(x.date)} · ${timeText(x.time, x.tz)}. To change it, cancel the schedule first.`; return; }
+    if (locked){
+      const late = x.scheduledAt && Date.now() - Date.parse(x.scheduledAt) > 3 * 60000;
+      hint.textContent = !robotOk() ? "Waiting for the publisher, which isn't running. An admin can check it on the Access page."
+        : late ? "Posting now… Instagram is still processing the files."
+        : x.scheduledAt && Date.parse(x.scheduledAt) <= Date.now() + 60000 ? "Posting now. It'll show as Published in a minute or two."
+        : `Goes up ${fmt(x.date)} · ${timeText(x.time, x.tz)}. To change it, cancel the schedule first.`;
+      return;
+    }
     if (!ig){ hint.textContent = p === "LinkedIn" ? "Post it on LinkedIn, then paste its link under Options. That marks it Published." : "Send it from Mailchimp, then paste the archive link under Options. That marks it Sent."; return; }
     if (x.finishInApp){ hint.textContent = "You'll add the music and post it from the Instagram app. It's marked Published once the hub sees it."; return; }
-    const miss = ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), read());
-    if (schedBtn) schedBtn.disabled = !!miss.length;
-    hint.textContent = miss.length ? "To schedule, add " + miss.join(", ") + "." : on ? "Ready to schedule." : "Ready. Auto-posting isn't switched on yet, so Schedule only saves it for now.";
+    const miss = postMiss();
+    hint.textContent = miss.length ? "To post, add " + miss.join(", ") + "." : on ? "Ready. Post now, or pick a time with Schedule…" : "Ready. " + offMsg;
+    if (schedPanel && !schedPanel.hidden){
+      const sm = missing(c, fmNow(), ff.get(), read()).filter(m => /^a (date|time)/.test(m));
+      schedHint.textContent = sm.length ? "Pick " + sm.join(" and ").replace(/^a /, "a ") + "." : `Goes up ${fmt(date.value)} · ${timeText(time.value, tz.value)}.`;
+    }
   };
   [cap, date, time, fm].forEach(el => el && el.addEventListener("input", paint));
+  if (schedOpen) schedOpen.addEventListener("click", paint);
   if (fm) fm.addEventListener("change", paint);
   const foot = locked ? [
       h("button",{class:"btn danger", type:"button", onclick:() => save({state:"planned", scheduledAt:null}, "Schedule cancelled. It's back to Planned.")},"Cancel schedule")]
     : [h("button",{class:"btn", type:"button", onclick:() => save()},"Save details"),
       x.finishInApp ? h("button",{class:"btn", type:"button", onclick:() => save({finishInApp:false}, "Back to posting from the hub.")},"Post from the hub instead") : null,
-      nowBtn, schedBtn];
+      schedOpen, nowBtn];
   // rarely used: finishing a reel in the Instagram app (music)
   if (ig && !x.finishInApp && !locked) menu.splice(1, 0, ["Finish in the Instagram app (music)", () => save({finishInApp:true}, "Marked to finish in Instagram.")]);
 
@@ -330,7 +352,9 @@ export function openItem(id, channel){
       h("div",{class:"pm-l"}, h("span",{class:"pm-lt"}, "Photos & videos", c.platforms.length > 1 ? h("small",{}," · shared by every channel") : null), ff.el),
       lbl("Caption", cap, h("span",{class:"pm-x"}, sameCap, count)),
       finishTools,
-      h("div",{class:"pm-pair"}, lbl(p === "Newsletter" ? "Send date" : "Publish date", date), lbl(`Time (${tzShort(tz.value)})`, time)),
+      hubPost ? h("p",{class:"small muted pm-when"}, "On the calendar: ", h("b",{}, x.date ? fmt(x.date) : "no date"), " · ",
+        h("button",{class:"link", type:"button", onclick:() => { schedPanel.hidden = false; paint(); }},"change")) 
+        : h("div",{class:"pm-pair"}, lbl(p === "Newsletter" ? "Send date" : "Publish date", date), lbl(`Time (${tzShort(tz.value)})`, time)),
       h("details",{class:"pm-opts"}, h("summary",{}, ig ? "Instagram options" : "Options"),
         h("div",{class:"pm-fields"},
           fm ? lbl("Format", fm) : null,
@@ -345,6 +369,7 @@ export function openItem(id, channel){
           lbl("Link once it's up", link))),
       x.publishError ? h("p",{class:"small pm-err", role:"alert"}, "Last try didn't post: " + x.publishError) : null,
       x.publishNote ? h("p",{class:"small muted pm-hint"}, x.publishNote) : null,
+      schedPanel,
       hint))], foot, menu);
   paint();
 }

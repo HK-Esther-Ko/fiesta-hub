@@ -30,6 +30,11 @@ function viewAccess(){
       h("div",{class:"row wrap"}, ...missing.map(t => h("button",{class:"btn sm", type:"button", onclick:() => openAdd(t.id)}, `+ ${t.name}`)))) : null
   ];
 }
+// the publisher (Apps Script) leaves a timestamp every minute; older than 5 minutes → it isn't running
+export const robotOk = () => !!S.publisherRun && Date.now() - Date.parse(S.publisherRun) < 5 * 60000;
+const robotText = () => !S.publisherRun ? "The publisher in Apps Script hasn't run yet: add instagram-publish and run setupPublishing."
+  : robotOk() ? `Publisher running · last checked ${Math.max(0, Math.round((Date.now() - Date.parse(S.publisherRun)) / 60000))} min ago.`
+  : `The publisher stopped: last checked ${new Date(S.publisherRun).toLocaleString("en-US", {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}. Run setupPublishing in Apps Script.`;
 // the one switch for posting to Instagram from the hub: off, nothing the hub schedules goes out
 function publishCard(){
   const on = !!S.publishCfg?.instagram;
@@ -41,7 +46,8 @@ function publishCard(){
   return h("div",{class:"card pad pub-switch" + (on ? " on" : "")},
     h("div",{}, h("h3",{}, "Posting to Instagram from the hub", h("span",{class:"pub-pill"}, h("i",{}), on ? "On" : "Off")),
       h("p",{class:"small muted", style:"margin:4px 0 0"}, on ? "Scheduled posts go up at their time (checked every minute). Turning it off stops everything at once."
-        : "Schedule only saves for now. Nothing goes to Instagram until this is on.")),
+        : "Schedule only saves for now. Nothing goes to Instagram until this is on."),
+      h("p",{class:"small " + (robotOk() ? "muted" : "pm-err"), style:"margin:4px 0 0"}, robotText())),
     h("button",{class:"btn" + (on ? " danger" : " primary"), type:"button", onclick:flip}, on ? "Stop all posting" : "Turn on"));
 }
 function openAdd(teamId){
