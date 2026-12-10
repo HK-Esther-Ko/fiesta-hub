@@ -39,7 +39,7 @@ function publishCard(){
     catch(e){ toast(dbErr(e)); }
   };
   return h("div",{class:"card pad pub-switch" + (on ? " on" : "")},
-    h("div",{}, h("h3",{}, "Posting to Instagram from the hub: ", h("b",{}, on ? "On" : "Off")),
+    h("div",{}, h("h3",{}, "Posting to Instagram from the hub", h("span",{class:"pub-pill"}, h("i",{}), on ? "On" : "Off")),
       h("p",{class:"small muted", style:"margin:4px 0 0"}, on ? "Scheduled posts go up at their time (checked every minute). Turning it off stops everything at once."
         : "Schedule only saves for now. Nothing goes to Instagram until this is on.")),
     h("button",{class:"btn" + (on ? " danger" : " primary"), type:"button", onclick:flip}, on ? "Stop all posting" : "Turn on"));

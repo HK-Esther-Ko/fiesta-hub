@@ -1123,8 +1123,11 @@ html{overflow-x:hidden}
 .pm-hint{margin:0}
 .pm-err{margin:0; color:var(--bad); font-weight:600}
 .pm-check{display:flex; align-items:center; gap:8px; font-size:14px} .pm-check input{width:auto}
-.pub-switch{display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; border-left:4px solid var(--line)}
-.pub-switch.on{border-left-color:var(--ok)} .pub-switch h3{margin:0; font-size:16px}
+.pub-switch{display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap}
+.pub-switch h3{margin:0; font-size:16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.pub-pill{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; background:var(--sunken); color:var(--muted)}
+.pub-pill i{width:7px; height:7px; border-radius:50%; background:currentColor}
+.pub-switch.on .pub-pill{background:color-mix(in srgb, var(--ok) 14%, transparent); color:var(--ok)}
 /* the post's photos & videos: square tiles, upload tile last, drop anywhere on the strip */
 .ff{display:grid; gap:6px; font-weight:400}
 .ff-strip{display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:8px; padding:2px; border-radius:12px; transition:background .15s}
