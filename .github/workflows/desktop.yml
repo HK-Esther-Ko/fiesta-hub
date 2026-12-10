@@ -1,0 +1,54 @@
+# Builds the FIESTA Hub desktop app (desktop/) for Mac and Windows and attaches both installers to a GitHub release.
+# Run it from Actions → "Desktop app" → Run workflow, or push a tag like desktop-v1.0.0.
+name: Desktop app
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            script: dist:mac
+          - os: windows-latest
+            script: dist:win
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: npm run ${{ matrix.script }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"   # not code-signed (see desktop/README.md)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FIESTA-Hub-${{ matrix.os }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.exe
+          if-no-files-found: error
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('desktop-build-{0}', github.run_number) }}
+          name: FIESTA Hub desktop app
+          body: |
+            Mac: open the .dmg, drag FIESTA Hub to Applications. The first time, right-click the app → Open (it isn't signed by Apple).
+            Windows: run the .exe. If Windows says it protected your PC: More info → Run anyway.
+          files: out/*
