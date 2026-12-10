@@ -26,8 +26,8 @@ const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoV
 const NAV = [
   ["home","Home"],
   ["calendar","Calendar", () => [["month","Month"],["list","Week / List"],["grid","Instagram Grid"]].map(([k, l]) => [k, l, () => calView() === k, () => { S.calView = k; }])],
-  ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
   ["analytics","Analytics", () => [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
+  ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
   ["drive","Drive"],
   ["sops","SOPs", () => S.sops.filter(s => !s.hidden).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || (a.order ?? 9) - (b.order ?? 9))
