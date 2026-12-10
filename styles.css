@@ -1409,3 +1409,4 @@ html{overflow-x:hidden}
 .card-h .link::after, .home-sec-h .link::after, .hm-win .link::after{content:"›"; font-size:16px; line-height:1; margin-left:2px; transition:transform .15s}
 .card-h .link:hover, .home-sec-h .link:hover, .hm-win .link:hover{color:var(--ink); background:var(--sunken)}
 .card-h .link:hover::after, .home-sec-h .link:hover::after, .hm-win .link:hover::after{transform:translateX(2px)}
+.pm-guide{margin:0; font-size:13px; color:var(--muted); padding-left:12px; border-left:3px solid var(--accent)}

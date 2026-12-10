@@ -365,7 +365,7 @@ export function openItem(id, channel){
       return;
     }
     if (isUp){ hint.textContent = ""; return; }
-    if (!ig){ hint.textContent = p === "LinkedIn" ? "Post it on LinkedIn, then paste its link under Options. That marks it Published." : "Send it from Mailchimp, then paste the archive link under Options. That marks it Sent."; return; }
+    if (!ig){ hint.textContent = ""; return; }   // the guide at the top says how LinkedIn and the newsletter go out
     if (x.finishInApp){ hint.textContent = "You'll add the music and post it from the Instagram app. It's marked Published once the hub sees it."; return; }
     const miss = postMiss();
     hint.textContent = miss.length ? "To post, add " + miss.join(", ") + "." : on ? "Ready. Post now, or pick a time with Schedule…" : "Ready. " + offMsg;
@@ -377,11 +377,32 @@ export function openItem(id, channel){
   [cap, date, time, fm].forEach(el => el && el.addEventListener("input", paint));
   if (schedOpen) schedOpen.addEventListener("click", paint);
   if (fm) fm.addEventListener("change", paint);
+  // LinkedIn and the newsletter go out by hand: write it here, post it there, then mark it posted with the link
+  const manual = !ig && !locked && !isUp;
+  const markPosted = () => {
+    if (dlg.querySelector(".pm-confirm")) return;
+    const word = p === "Newsletter" ? "sent" : "posted";
+    const li = input("pm-mark-link", link.value, {type:"url", placeholder:p === "Newsletter" ? "Mailchimp archive link (optional)" : `Link to the ${p} post (optional)`});
+    const box = h("div",{class:"pm-confirm", role:"alertdialog", "aria-label":`Mark as ${word}`},
+      h("div",{class:"pm-confirm-box"},
+        h("b",{}, `Mark it as ${word}?`),
+        h("p",{class:"small muted"}, `Paste the link so the team can open it and its numbers can be tracked. You can add it later too.`),
+        li,
+        h("div",{class:"row tight"}, h("button",{class:"btn", type:"button", onclick:() => box.remove()},"Not yet"), h("span",{class:"grow"}),
+          h("button",{class:"btn primary", type:"button", onclick:async () => {
+            const u = li.value.trim(); if (u && !safeUrl(u)){ toast("Links need to start with https://"); return; }
+            link.value = u; box.remove();
+            await save({state:"published", date:date.value && date.value <= today() ? date.value : today(), publishedAt:new Date().toISOString()}, `Marked as ${word}. Everyone can see it's up.`);
+          }}, `Mark as ${word}`))));
+    dlg.append(box); setTimeout(() => li.focus(), 30);
+  };
   const foot = locked ? [
       h("button",{class:"btn danger", type:"button", onclick:() => save({state:"planned", scheduledAt:null}, "Schedule cancelled. It's back to Planned.")},"Cancel schedule")]
     : [h("button",{class:"btn", type:"button", onclick:() => save(null, "Draft saved.")},"Save draft"),
       x.finishInApp ? h("button",{class:"btn", type:"button", onclick:() => save({finishInApp:false}, "Back to posting from the hub.")},"Post from the hub instead") : null,
-      schedOpen, nowBtn];
+      schedOpen, nowBtn,
+      manual && cap.value ? h("button",{class:"btn", type:"button", onclick:() => copy(cap.value, p === "Newsletter" ? "Text" : "Caption")}, p === "Newsletter" ? "Copy text" : "Copy caption") : null,
+      manual ? h("button",{class:"btn primary", type:"button", onclick:markPosted}, p === "Newsletter" ? "Mark as sent" : "Mark as posted") : null];
   // rarely used: finishing a reel in the Instagram app (music)
   if (ig && !x.finishInApp && !locked) menu.splice(1, 0, ["Finish in the Instagram app (music)", () => save({finishInApp:true}, "Marked to finish in Instagram.")]);
 
@@ -394,8 +415,11 @@ export function openItem(id, channel){
   modal(name, [h("div",{class:"pm-detail"},
     leftBox,
     h("div",{class:"pm-fields"}, tabs, head,
+      manual ? h("p",{class:"pm-guide"}, p === "Newsletter"
+        ? "You send this one in Mailchimp: write it here, send it there, then press Mark as sent."
+        : `You post this one yourself: write it here, post it on ${p}, then press Mark as posted.`) : null,
       isUp ? h("p",{class:"pm-note"}, h("b",{},"Already on " + p + ". "), "Changes here only update the hub and the Sheet. To change the caption or photos people see, edit the post in the " + p + " app.") : null,
-      h("div",{class:"pm-l"}, h("span",{class:"pm-lt"}, "Photos & videos", c.platforms.length > 1 ? h("small",{}," · shared by every channel") : null), ff.el),
+      h("div",{class:"pm-l"}, h("span",{class:"pm-lt"}, "Photos & videos", c.platforms.length > 1 ? h("small",{}," · shared by every channel") : !ig ? h("small",{}," · optional") : null), ff.el),
       lbl("Caption", cap, h("span",{class:"pm-x"}, sameCap, count)),
       finishTools,
       hubPost ? h("p",{class:"small muted pm-when"}, "On the calendar: ", h("b",{}, x.date ? fmt(x.date) : "no date"), " · ",
@@ -537,7 +561,7 @@ export async function addPlanned({title, brand, platforms, date, extra}){
 // after saving, move to the period of the new post but stay in the view you were using
 const showWeekOf = d => { S.calDay = d; S.month = new Date(parse(d).getFullYear(), parse(d).getMonth(), 1); renderMain(); };
 
-// a title, a date and the channels make the card; Continue opens it right away for the files, caption and time
+// a title, a date and the channels make the card; Continue opens it right away to write it (files, caption, time)
 export function openNewPost(day){
   const tf = titleFields({});
   const date = input("np-date", day || today(), {type:"date"}), chans = channelChecks(["Instagram"]);
@@ -560,7 +584,7 @@ export function openNewPost(day){
     h("div",{class:"pm-fields"}, tf.el, lbl("Date", date), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el), err)],
     [h("button",{class:"link", type:"button", onclick:() => openNewEvent(date.value)},"Add an event instead"), h("span",{class:"grow"}),
       h("button",{class:"btn", type:"button", onclick:() => go(false)},"Just save the plan"),
-      h("button",{class:"btn primary", type:"button", onclick:() => go(true)},"Continue: photos & caption →")]);
+      h("button",{class:"btn primary", type:"button", onclick:() => go(true)},"Continue: write the post →")]);
   setTimeout(() => tf.focus(), 30);
 }
 
