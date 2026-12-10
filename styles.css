@@ -1323,3 +1323,10 @@ html{overflow-x:hidden}
 @media (hover:none){ .rq-start{opacity:1} }
 @media (max-width:760px){ .qa{flex-wrap:wrap} .qa-text{flex-basis:100%} .rq{grid-template-columns:auto minmax(0,1fr) auto; padding:10px 14px} .rq > .faces-sm, .rq-start{display:none} }
 .qa input.qa-text, .qa input.qa-text:focus{border:0; box-shadow:none; background:none; outline:0}
+.hm-ch{display:flex; flex-wrap:wrap; gap:10px 28px; margin:2px 18px 0; padding:14px 0 16px; border-top:1px solid var(--line)}
+.hm-ch-b{display:flex; align-items:center; gap:6px}
+.hm-ch-n{font-size:13px; font-weight:800; color:var(--c); margin-right:4px}
+.hm-ch-i{display:grid; place-items:center; width:32px; height:32px; border-radius:50%; color:var(--c); background:color-mix(in srgb, var(--c) 10%, transparent); transition:background .15s, transform .15s}
+.hm-ch-i:hover{background:color-mix(in srgb, var(--c) 20%, transparent); transform:translateY(-1px)}
+.hm-ch-i:focus-visible{outline:2px solid var(--c); outline-offset:2px}
+.hm-ns{padding-bottom:16px}

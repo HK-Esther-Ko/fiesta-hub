@@ -21,13 +21,6 @@ function meetingBar(){
 // a clear band between Home sections
 const section = (title, sub, action, ...body) => h("section",{class:"home-sec"},
   h("div",{class:"home-sec-h"}, h("div",{}, h("h2",{}, title), sub ? h("p",{}, sub) : null), action || null), ...body);
-// "FIESTA website" → FIESTA / Website, so every tile reads brand first
-function chanTile([key, label, u]){
-  const [brand, ...kind] = label.split(" "), fh = /foundhers/i.test(key);
-  return h("a",{class:"chan-btn", href:u, target:"_blank", rel:"noopener", style:`--c:var(--${fh ? "foundhers" : "fiesta"})`},
-    h("span",{class:"chan-ic"}, icon(/^ig/.test(key) ? "instagram" : /^li/.test(key) ? "linkedin" : "link", 16)),
-    h("span",{class:"chan-l"}, h("b",{}, brand), h("span",{}, kind.join(" ").replace(/^./, x => x.toUpperCase()))), h("span",{class:"chan-go", "aria-hidden":"true"},"↗"));
-}
 // the best post of the last 30 days (a winner gets 1.5× the engagement of a usual post), big, with its picture
 function winnerCard(){
   const from = ymd(addDays(parse(today()), -30));
@@ -98,7 +91,16 @@ function numbersCard(chans){
   return card(last ? `Instagram · ${monthLabel(last.id, true)}` : "This month", linkBtn("Open analytics", () => setView("analytics")),
     h("div",{class:"hm-ns"}, one("New followers", "igNewFollowers", signed), one("Views", "igViews", short), one("Shares", "igShares", num), one("Link clicks", "igLinkClicks", num)),
     last ? null : h("p",{class:"small muted pad-x"},"Add this month's numbers on Analytics."),
-    chans.length ? h("div",{class:"chan"}, ...chans.map(chanTile)) : null);
+    chans.length ? chanRow(chans) : null);
+}
+// our channels as one quiet line per brand: round icons that open the channel (no boxes)
+function chanRow(chans){
+  const by = new Map();
+  for (const [key, label, u] of chans){ const [brand, ...kind] = label.split(" "); if (!by.has(brand)) by.set(brand, []); by.get(brand).push([key, kind.join(" "), u]); }
+  return h("div",{class:"hm-ch"}, ...[...by].map(([brand, list]) => h("div",{class:"hm-ch-b"},
+    h("span",{class:"hm-ch-n", style:`--c:var(--${/foundhers/i.test(brand) ? "foundhers" : "fiesta"})`}, brand),
+    ...list.map(([key, kind, u]) => h("a",{class:"hm-ch-i", href:u, target:"_blank", rel:"noopener", title:`${brand} ${kind}`, "aria-label":`${brand} ${kind}`,
+      style:`--c:var(--${/foundhers/i.test(key) ? "foundhers" : "fiesta"})`}, icon(/^ig/.test(key) ? "instagram" : /^li/.test(key) ? "linkedin" : "link", 16))))));
 }
 function viewHome(){
   const me = S.team.find(t => t.id === S.meId);
