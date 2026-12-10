@@ -1077,12 +1077,12 @@ html{overflow-x:hidden}
   padding:4px 7px; border-radius:6px; color:#fff; background:var(--c); box-shadow:0 1px 2px color-mix(in srgb, var(--c) 40%, transparent)}
 .mev svg{flex:none}
 .mev:hover{filter:brightness(.93)}
-.mev.meet{--c:#7b8190; color:#4a4f5c; font-weight:700; background:#eceef2; box-shadow:none}
+.mev.meet{--c:#5a67c9; color:#3d4797; font-weight:700; background:#eceffc; box-shadow:none}
 .ev-tile{width:44px; height:44px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:#fff; background:var(--c)}
 .lv-row.lv-ev{background:color-mix(in srgb, var(--c) 9%, var(--surface)); margin:2px 0}
 .lv-ev .lv-t{font-weight:800; color:color-mix(in srgb, var(--c) 70%, #000)}
 .lv-row.lv-ev:hover{background:color-mix(in srgb, var(--c) 15%, var(--surface))}
-.lv-row.lv-ev.meet{--c:#7b8190; background:none} .lv-ev.meet .ev-tile{background:#eceef2; color:#4a4f5c} .lv-ev.meet .lv-t{color:var(--ink); font-weight:700}
+.lv-row.lv-ev.meet{--c:#5a67c9; background:none} .lv-ev.meet .ev-tile{background:#eceffc; color:#5a67c9} .lv-ev.meet .lv-t{color:var(--ink); font-weight:700}
 .ev-pill{color:#fff; background:var(--c)}
 /* week / list */
 .lv{padding:4px 0}

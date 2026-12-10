@@ -22,14 +22,14 @@ const evColor = e => (BRANDS[e.brand] || {}).c || "var(--accent)";
 const evChip = e => h("button",{class:"mev", type:"button", style:`--c:${evColor(e)}`, title:[e.name, e.time, e.venue].filter(Boolean).join(" · "), onclick:() => openEvent(e)},
   icon("calendar", 11), h("span",{class:"mc-t"}, e.name));
 const meetChip = d => h("button",{class:"mev meet", type:"button", title:"Team meeting" + (S.meetCfg?.time ? " · " + S.meetCfg.time : ""), onclick:() => openMeeting(d)},
-  icon("video", 11), h("span",{class:"mc-t"}, "Team meeting"));
+  icon("team", 11), h("span",{class:"mc-t"}, "Team meeting"));
 // the same in Week / List: an icon tile, the name, then time and place
 const evRow = e => h("button",{class:"lv-row lv-ev", type:"button", style:`--c:${evColor(e)}`, onclick:() => openEvent(e)},
   h("span",{class:"ev-tile"}, icon("calendar", 18)),
   h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, e.name), h("span",{class:"small muted"}, ["Event", e.time, e.venue].filter(Boolean).join(" · "))),
   h("span",{class:"lv-ch"}, h("span",{class:"cs ev-pill"},"Event")));
 const meetRow = d => h("button",{class:"lv-row lv-ev meet", type:"button", onclick:() => openMeeting(d)},
-  h("span",{class:"ev-tile"}, icon("video", 18)),
+  h("span",{class:"ev-tile"}, icon("team", 18)),
   h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, "Team meeting"), h("span",{class:"small muted"}, ["Media team", S.meetCfg?.time].filter(Boolean).join(" · "))),
   h("span",{class:"lv-ch"}));
 
