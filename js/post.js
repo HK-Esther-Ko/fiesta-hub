@@ -397,22 +397,29 @@ export async function addPlanned({title, brand, platforms, date}){
 // after saving, move to the period of the new post but stay in the view you were using
 const showWeekOf = d => { S.calDay = d; S.month = new Date(parse(d).getFullYear(), parse(d).getMonth(), 1); renderMain(); };
 
-// a title, a date and the channels: that's a Planned card. Files, caption and time come later on the same card.
+// a title, a date and the channels make the card; Continue opens it right away for the files, caption and time
 export function openNewPost(day){
   const title = input("np-title", "", {placeholder:"e.g. Founder Spotlight #3: Maidin"});
   const date = input("np-date", day || today(), {type:"date"}), chans = channelChecks(["Instagram"]);
   const err = h("p",{class:"small pm-hint", role:"alert"});
-  const go = async () => {
+  // Continue: the card is made and opens straight away for the photos, caption and time. "Just save the plan" stops here.
+  const go = async compose => {
     const t = title.value.trim(), list = chans.value, pr = !t ? "Add a title." : !date.value ? "Pick a date." : channelProblem(list);
     if (pr){ err.textContent = pr; return; }
-    try{ await addPlanned({title:t, brand:/foundhers|herald/i.test(t) ? "FoundHERs" : "FIESTA", platforms:list, date:date.value}); closeModal(); toast("Plan saved."); showWeekOf(date.value); }
-    catch(e){ err.textContent = dbErr(e); }
+    try{
+      const id = await addPlanned({title:t, brand:/foundhers|herald/i.test(t) ? "FoundHERs" : "FIESTA", platforms:list, date:date.value});
+      showWeekOf(date.value);
+      if (!compose){ closeModal(); toast("Plan saved."); return; }
+      for (let i = 0; i < 40 && !S.content.some(x => x.id === id); i++) await new Promise(r => setTimeout(r, 100));
+      openItem(id);
+    }catch(e){ err.textContent = dbErr(e); }
   };
-  title.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
+  title.addEventListener("keydown", ev => { if (ev.key === "Enter") go(true); });
   modal("New post", [h("p",{class:"sub"},"Choose a date, topic and channels."),
     h("div",{class:"pm-fields"}, lbl("Post title", title), lbl("Date", date), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el), err)],
     [h("button",{class:"link", type:"button", onclick:() => openNewEvent(date.value)},"Add an event instead"), h("span",{class:"grow"}),
-      h("button",{class:"btn primary", type:"button", onclick:go},"Save plan")]);
+      h("button",{class:"btn", type:"button", onclick:() => go(false)},"Just save the plan"),
+      h("button",{class:"btn primary", type:"button", onclick:() => go(true)},"Continue: photos & caption →")]);
   setTimeout(() => title.focus(), 30);
 }
 
