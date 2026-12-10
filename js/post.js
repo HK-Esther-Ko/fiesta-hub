@@ -158,7 +158,9 @@ function filesField(id, initial, locked, onChange){
   const pick = h("input",{type:"file", accept:"image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime", multiple:true, hidden:true});
   const strip = h("div",{class:"ff-strip"});
   const clean = () => list.filter(m => !bars.has(m));
-  const persist = async () => { try{ await saveCard(id, {media:clean()}); }catch(e){ status.textContent = dbErr(e); } onChange(); };
+  // files follow the card's Save / Don't save: nothing is written until the card is saved
+  const added = [], dropped = []; let closed = false;                       // storage paths uploaded / taken out while the card is open
+  const persist = async () => onChange();
 
   const pic = m => {
     if (m.kind === "video" && m.src === "upload") return h("video",{src:m.url, preload:"metadata", muted:true});
@@ -181,7 +183,7 @@ function filesField(id, initial, locked, onChange){
   const move = async (i, d) => { const [m] = list.splice(i, 1); list.splice(i + d, 0, m); paint(); await persist(); };
   const remove = async i => {
     const [m] = list.splice(i, 1); paint(); await persist();
-    if (m.path) removeFile(m.path).catch(() => {});   // the stored copy goes too; a Drive file stays in Drive
+    if (m.path) dropped.push(m.path);   // the stored copy goes when the card is saved; a Drive file stays in Drive
   };
   const add = async files => {
     status.textContent = "";
@@ -198,6 +200,8 @@ function filesField(id, initial, locked, onChange){
         const path = `posts/${id}/${Date.now().toString(36)}-${f.name.replace(/[^\w.-]+/g, "_").slice(-80)}`;
         const r = await uploadFile(path, f, x => { bar.firstChild.style.width = Math.round(x * 100) + "%"; });
         Object.assign(m, {url:r.url, path:r.path, src:"upload", name:f.name, type:f.type, size:f.size, ...dim});
+        if (closed){ removeFile(r.path).catch(() => {}); return; }   // the card was closed without saving mid-upload
+        added.push(r.path);
         bars.delete(m);
       }catch(e){
         bars.delete(m); list.splice(list.indexOf(m), 1);
@@ -223,7 +227,11 @@ function filesField(id, initial, locked, onChange){
   const drive = locked ? null : h("details",{class:"ff-drive"}, h("summary",{},"Add a Drive link instead"),
     h("div",{class:"row tight"}, linkIn, h("button",{class:"btn sm", type:"button", onclick:addLink},"Add")));
   paint();
-  return {el:h("div",{class:"ff"}, strip, pick, drive, status), get:clean, busy:() => bars.size > 0};
+  const gone = paths => paths.splice(0).forEach(q => removeFile(q).catch(() => {}));
+  return {el:h("div",{class:"ff"}, strip, pick, drive, status), get:clean, busy:() => bars.size > 0,
+    key:() => JSON.stringify(clean().map(m => m.path || m.url || m.id)),
+    saved:() => { added.length = 0; gone(dropped); },          // after the card is saved
+    discard:() => { closed = true; dropped.length = 0; gone(added); }};       // Don't save: new uploads go, removed ones stay
 }
 
 /* ---------- the card ---------- */
@@ -311,7 +319,7 @@ export function openItem(id, channel){
   };
   const save = async (extra, note) => {
     const b = bad(); if (b){ hint.textContent = b; return; }
-    try{ await saveCard(id, patchOf(extra)); toast(note || "Details saved."); S.cardEdit = ""; reopen(); }catch(e){ hint.textContent = dbErr(e); }
+    try{ await saveCard(id, patchOf(extra)); ff.saved(); if (freshPost === id) freshPost = null; toast(note || "Details saved."); S.cardEdit = ""; reopen(); }catch(e){ hint.textContent = dbErr(e); }
   };
 
   // the bottom buttons, by state
@@ -411,16 +419,16 @@ export function openItem(id, channel){
       hint, info))], foot, menu);
   paint();
   if (!locked){
-    const snap = () => JSON.stringify([cap.value, date.value, time.value, tz.value, fm?.value, cover?.value, tags?.value, loc?.value, collabs?.value, alt?.value, first?.value, feed?.checked, link.value]);
+    const snap = () => JSON.stringify([cap.value, date.value, time.value, tz.value, fm?.value, cover?.value, tags?.value, loc?.value, collabs?.value, alt?.value, first?.value, feed?.checked, link.value, ff.key()]);
     const start = snap();
     const fresh = freshPost === id;
     guard = {fresh, dirty:() => fresh || snap() !== start,
       // a post made a moment ago with New post → Continue: not saving removes it (and any files added to it)
-      discard:fresh ? async () => { freshPost = null; const c0 = S.content.find(q => q.id === id);
-        try{ await db.collection("content").doc(id).delete(); (c0?.media || []).filter(m => m.path).forEach(m => removeFile(m.path).catch(() => {})); toast("New post removed."); }catch(e){ toast(dbErr(e)); } } : null,
+      discard:async () => { ff.discard(); if (!fresh) return; freshPost = null;
+        try{ await db.collection("content").doc(id).delete(); toast("New post removed."); }catch(e){ toast(dbErr(e)); } },
       save:async () => {
       const b = bad(); if (b){ hint.textContent = b; return; }
-      try{ await saveCard(id, patchOf()); if (freshPost === id) freshPost = null; S.cardEdit = ""; closeModal(); toast("Saved."); }catch(e){ hint.textContent = dbErr(e); }
+      try{ await saveCard(id, patchOf()); ff.saved(); if (freshPost === id) freshPost = null; S.cardEdit = ""; closeModal(); toast("Saved."); }catch(e){ hint.textContent = dbErr(e); }
     }};
   }
 }
