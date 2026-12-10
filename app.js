@@ -316,3 +316,11 @@ async function syncOwners(){
   syncing = false;
 }
 onRender(updateThreads);
+
+// date and time fields open their picker on a click anywhere in the field, not just on the little icon
+document.addEventListener("click", ev => {
+  const el = ev.target;
+  if (el instanceof HTMLInputElement && ["date", "time", "datetime-local", "month"].includes(el.type) && !el.disabled && !el.readOnly && el.showPicker){
+    try{ el.showPicker(); }catch(e){ /* the browser refused (e.g. not a user click); typing still works */ }
+  }
+});
