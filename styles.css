@@ -1109,8 +1109,12 @@ html{overflow-x:hidden}
 .pm-opts summary{cursor:pointer; font-weight:700; padding:7px 0}
 .pm-opts[open]{display:grid; gap:10px}
 .pm-hint{margin:0}
-.pm-more{display:flex; gap:14px; flex-wrap:wrap}
-.pm-del{margin-left:auto}
+.pm-acts{position:relative}
+.pm-dots{font-size:20px; line-height:1; color:var(--muted)}
+.pm-menu{position:absolute; right:36px; top:36px; z-index:5; min-width:200px; padding:6px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.12); display:grid}
+.pm-menu[hidden]{display:none}
+.pm-mi{all:unset; box-sizing:border-box; cursor:pointer; padding:8px 10px; border-radius:8px; font-size:14px; font-weight:500}
+.pm-mi:hover,.pm-mi:focus-visible{background:var(--sunken)} .pm-mi.danger{color:var(--bad)}
 .pm-tabs{flex-wrap:wrap}
 .pm-tab{display:inline-flex; gap:6px; align-items:center}
 .pm-tab.active{border-color:var(--accent); background:var(--accent-soft)}

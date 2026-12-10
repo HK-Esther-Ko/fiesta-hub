@@ -48,10 +48,18 @@ const copy = async (text, what) => { try{ await navigator.clipboard.writeText(te
 
 /* ---------- the window ---------- */
 let dlg;
-export function modal(title, body, foot){
+// menu: the rarely used actions, behind a ⋯ button next to the title ([label, onclick, danger])
+export function modal(title, body, foot, menu){
   if (!dlg){ dlg = h("dialog",{class:"pmodal"}); document.body.append(dlg); }
+  const items = (menu || []).filter(Boolean);
+  const pop = items.length ? h("div",{class:"pm-menu", role:"menu", hidden:true}, ...items.map(([l, fn, danger]) =>
+    h("button",{class:"pm-mi" + (danger ? " danger" : ""), type:"button", role:"menuitem", onclick:() => { pop.hidden = true; fn(); }}, l))) : null;
+  const dots = pop ? h("button",{class:"icon-btn ghost pm-dots", type:"button", "aria-label":"More actions", "aria-haspopup":"menu",
+    onclick:ev => { ev.stopPropagation(); pop.hidden = !pop.hidden; }}, "⋯") : null;
+  dlg.onclick = ev => { if (pop && !pop.hidden && !pop.contains(ev.target)) pop.hidden = true; };
   dlg.replaceChildren(
-    h("header",{class:"pm-head"}, h("h2",{}, title), h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:() => dlg.close()}, icon("close", 18))),
+    h("header",{class:"pm-head"}, h("h2",{}, title), h("div",{class:"row tight pm-acts"}, dots, pop,
+      h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:() => dlg.close()}, icon("close", 18)))),
     h("div",{class:"pm-body"}, ...body.filter(Boolean)),
     foot ? h("footer",{class:"pm-foot"}, ...foot.filter(Boolean)) : null);
   if (!dlg.open) dlg.showModal();
@@ -113,18 +121,17 @@ export function openItem(id, channel){
   const tabs = c.platforms.length > 1 ? h("div",{class:"row tight pm-tabs"}, ...c.platforms.map(q => h("button",{class:"btn sm pm-tab" + (q === p ? " active" : ""), type:"button", onclick:() => reopen(q)},
     icon(PLATFORMS[q].icon, 13), q, " ", badge(q, chOf(c, q).state)))) : null;
   const head = h("div",{class:"spread"}, h("h3",{}, p), badge(p, x.state));
-  const more = h("div",{class:"pm-more"},
-    isAdmin() ? h("button",{class:"link", type:"button", onclick:() => openSettings(id)},"Post settings") : null,
-    h("button",{class:"link", type:"button", onclick:() => openExtras(id)},"Discussion & numbers"),
-    isAdmin() ? deleteLink(id) : null);
+  const menu = [isAdmin() ? ["Post settings", () => openSettings(id)] : null, ["Discussion & numbers", () => openExtras(id)],
+    isAdmin() ? ["Delete post", () => deletePost(id), true] : null];
 
   if (!showForm){
     const when = x.date ? (x.state === "published" ? `${p === "Newsletter" ? "Sent" : "Published"} · ${fmt(x.date)}` : `${fmt(x.date)}${x.time ? " · " + timeText(x.time, x.tz) : ""}`) : "No date yet";
     modal(c.title, [h("div",{class:"pm-detail"}, h("div",{class:"pm-left"}, left), h("div",{class:"pm-fields"}, tabs, head,
       h("p",{class:"sub"}, when), x.caption ? h("p",{class:"pm-cap"}, x.caption) : h("p",{class:"muted small"},"No caption saved."),
       x.link ? h("a",{class:"btn sm", href:x.link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 13), `View on ${p} ↗`) : null,
-      work ? h("button",{class:"link", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }},"Edit") : null, more))],
-      [h("button",{class:"btn", type:"button", onclick:closeModal},"Done")]);
+      ))],
+      [work ? h("button",{class:"btn", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }},"Edit") : null,
+        h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu);
     return;
   }
 
@@ -213,7 +220,7 @@ export function openItem(id, channel){
           ig ? lbl("Location", loc) : null,
           lbl("Time zone", tz),
           lbl("Link once it's up", link))),
-      hint, more))], foot);
+      hint))], foot, menu);
 }
 
 // the files that will be posted (cover first for a reel), with arrows when there are several
@@ -245,13 +252,11 @@ function openExtras(id){
 }
 
 // deletes the card from the hub only; anything already on Instagram, LinkedIn or Mailchimp stays there
-function deleteLink(id){
-  let sure = false;
-  const b = h("button",{class:"link danger pm-del", type:"button", onclick:async () => {
-    if (!sure){ sure = true; b.textContent = "Click again to delete this post from the hub"; return; }
-    try{ await db.collection("content").doc(id).delete(); closeModal(); toast("Deleted from the hub."); }catch(e){ toast(dbErr(e)); }
-  }},"Delete post");
-  return b;
+async function deletePost(id){
+  const c = S.content.find(x => x.id === id);
+  if (!confirm(`Delete “${c ? c.title : "this post"}” from the hub?\n\nAnything already posted on Instagram, LinkedIn or Mailchimp stays there.`)) return;
+  closeModal();
+  try{ await db.collection("content").doc(id).delete(); toast("Post deleted."); }catch(e){ toast(dbErr(e)); }
 }
 
 /* ---------- title, brand, channels ---------- */
@@ -267,11 +272,7 @@ function openSettings(id){
   const title = input("ps-title", c.title), brand = select("ps-brand", Object.keys(BRANDS), c.brand);
   const chans = channelChecks(c.platforms), notes = textarea("ps-notes", c.notes, 3, "Who's featured, key points");
   const err = h("p",{class:"small pm-hint", role:"alert"});
-  let sure = false;
-  const del = h("button",{class:"btn danger", type:"button", onclick:async () => {
-    if (!sure){ sure = true; del.textContent = "Delete for everyone?"; return; }
-    try{ await db.collection("content").doc(id).delete(); closeModal(); toast("Deleted."); }catch(e){ err.textContent = dbErr(e); }
-  }},"Delete");
+  const del = h("button",{class:"btn danger", type:"button", onclick:() => deletePost(id)},"Delete");
   modal("Post settings", [h("div",{class:"pm-fields"}, lbl("Post title", title), lbl("Brand", brand), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el),
     lbl("Brief", notes), err)],
     [del, h("span",{class:"grow"}), h("button",{class:"btn", type:"button", onclick:() => openItem(id)},"Back"),
@@ -319,15 +320,18 @@ export function openEvent(ev){
   if (!isAdmin()){ toast(`${ev.name} · ${fmt(ev.date)}`); return; }
   const name = input("ev-name", ev.name, ev.recurring ? {disabled:true} : {}), date = input("ev-date", ev.date, {type:"date"});
   const err = h("p",{class:"small pm-hint", role:"alert"});
-  const own = (S.events.find(e => e.id === ev.id) || {});
-  const write = async (data, note) => { try{ await db.collection("events").doc(ev.id).set(data); closeModal(); toast(note); }catch(e){ err.textContent = dbErr(e); } };
+  const {id:_id, special:_s, recurring:_r, ...own} = (S.events.find(e => e.id === ev.id) || {});
+  for (const k in own) if (own[k] === undefined) delete own[k];
+  // the window closes straight away; the calendar updates as soon as the change is saved
+  const write = async (data, note) => { closeModal(); try{ await db.collection("events").doc(ev.id).set(data); toast(note); }catch(e){ toast(dbErr(e)); } };
   const keep = ev.recurring ? {...own, seriesId:ev.seriesId} : {...own};
-  let sure = false;
+  const month = parse(ev.date).toLocaleDateString("en-US",{month:"long"});
   const drop = h("button",{class:"btn danger", type:"button", onclick:async () => {
-    if (ev.recurring){ await write({...keep, date:ev.date, cancelled:true}, `No ${ev.name} in ${parse(ev.date).toLocaleDateString("en-US",{month:"long"})}.`); return; }
-    if (!sure){ sure = true; drop.textContent = "Click again to delete"; return; }
-    try{ await db.collection("events").doc(ev.id).delete(); closeModal(); toast("Event deleted."); }catch(e){ err.textContent = dbErr(e); }
-  }}, ev.recurring ? "No event this month" : "Delete event");
+    if (ev.recurring){ await write({...keep, date:ev.date, cancelled:true}, `No ${ev.name} in ${month}. You can bring it back from Plan a whole month or by asking an admin.`); return; }
+    if (!confirm(`Delete “${ev.name}” from the calendar?`)) return;
+    closeModal();
+    try{ await db.collection("events").doc(ev.id).delete(); toast("Event deleted."); }catch(e){ toast(dbErr(e)); }
+  }}, ev.recurring ? `No ${ev.name} in ${month}` : "Delete event");
   modal(ev.name, [ev.recurring ? h("p",{class:"sub"},"Happens every month. Changes here only affect this month.") : null,
     h("div",{class:"pm-fields"}, lbl("Event", name), lbl("Date", date), err)],
     [drop, h("span",{class:"grow"}), h("button",{class:"btn primary", type:"button", onclick:() => {
