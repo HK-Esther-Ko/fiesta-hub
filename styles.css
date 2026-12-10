@@ -1218,3 +1218,9 @@ html{overflow-x:hidden}
 .mp.empty{display:flex; align-items:center; justify-content:center; min-height:360px; border:1.5px dashed var(--line); border-radius:12px; background:var(--sunken)}
 .mp-empty{display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; color:var(--muted); padding:24px; max-width:260px}
 .mp-empty b{color:var(--ink)}
+
+/* the hidden village (five clicks on the logo) */
+.vil-egg{border:0; padding:0; border-radius:18px; width:min(980px, 94vw); background:var(--surface); color:var(--ink); box-shadow:var(--shadow-lg); overflow:visible}
+.vil-egg::backdrop{background:#1b1d225e}
+.vil-egg-h{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 18px}
+.vil-egg .vil{border-radius:0 0 18px 18px; box-shadow:none; height:230px}

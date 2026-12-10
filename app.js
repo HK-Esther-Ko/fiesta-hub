@@ -16,6 +16,7 @@ import { openItem, calView } from "./js/calendar.js";
 import { refreshOpenCard } from "./js/post.js";
 import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
+import { openVillage } from "./js/village.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
 import { needsNumbers, openPerf, funnelCfg } from "./js/funnel.js";
 import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert } from "./js/desktop.js";
@@ -85,7 +86,13 @@ function renderHeader(){
   if (!pv.hidden) pv.replaceChildren(h("span",{}, h("b",{},"Preview: "), `team member view${me ? " as " + me.name : ""}. Changes you make still save as you.`),
     h("button",{class:"btn sm", type:"button", onclick:() => setPreview(null)},"Exit preview"));
 }
-document.getElementById("brand").onclick = () => setView("home");
+// the logo goes Home; five quick clicks open the hidden FIESTA village
+let logoClicks = [];
+document.getElementById("brand").onclick = () => {
+  const t = Date.now(); logoClicks = [...logoClicks.filter(x => t - x < 2000), t];
+  if (logoClicks.length >= 5){ logoClicks = []; openVillage(); return; }
+  setView("home");
+};
 document.getElementById("me-btn").onclick = () => openProfile(false);
 document.getElementById("signout").onclick = () => signOutUser();
 document.getElementById("chat-fab").onclick = () => { const p = document.getElementById("chat-panel"); if (p.hidden) openChat(); else p.hidden = true; };

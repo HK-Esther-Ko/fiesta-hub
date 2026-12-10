@@ -1,4 +1,4 @@
-// Home: the FIESTA village (the team), this month's KPIs, this week's content, my work and our channels.
+// Home: this month's KPIs, this week's content, my work and our channels.
 import { S, h, icon, isAdmin, registerView, setView, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, safeUrl, nextMeeting, BRANDS, PLATFORMS, posts, isDone,
   ownersFor, isMyTask, card, linkBtn } from "./core.js";
 import { openItem, weekAgenda } from "./calendar.js";
@@ -6,7 +6,6 @@ import { openTask, taskRow } from "./requests.js";
 import { kpiRows, change, num, signed, monthLabel } from "./analytics.js";
 import { CHANNELS, channelUrl } from "./drive.js";
 import { openMeeting, openMeetingSchedule, meetEvery } from "./meeting.js";
-import { village, openCharacter } from "./village.js";
 
 function ring(done, total){
   const r = 30, c = 2 * Math.PI * r, p = total ? done / total : 0, el = h("div",{class:"ring"});
@@ -104,8 +103,6 @@ function viewHome(){
     h("div",{class:"hello"}, h("h1",{}, `Hi ${me.name.split(/\s+/)[0]}`),
       h("p",{}, open.length || myPosts.length ? `${open.length} open task${open.length === 1 ? "" : "s"} and ${myPosts.length} post${myPosts.length === 1 ? "" : "s"} going up this week.` : "You're all caught up.")),
     meetingBar(),
-    section("FIESTA village", "Everyone on the team. Hover over someone to see their role and send a message.",
-      h("div",{class:"row tight"}, linkBtn("Dress up my character", openCharacter), linkBtn("Team page", () => { S.teamTab = "roles"; setView("team"); })), village()),
     section("Performance", rows.length ? `Instagram · ${monthLabel(rows[rows.length - 1].id, true)}${rows.length > 1 ? " vs " + monthLabel(rows[rows.length - 2].id) : ""}` : "Instagram · add this month's numbers on Analytics",
       linkBtn("Open analytics", () => setView("analytics")), kpiStrip(rows), reachCard(rows)),
     section("This week", "What goes live Monday to Sunday", h("div",{class:"row tight"}, isAdmin() ? linkBtn("Meeting schedule", openMeetingSchedule) : null, linkBtn("Open calendar", () => setView("calendar"))),

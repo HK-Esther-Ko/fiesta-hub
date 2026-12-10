@@ -1,5 +1,6 @@
-// FIESTA village (experimental): everyone as a little pixel character on Home, dressed up from their profile.
-// To take it out: delete this file, its imports in home.js and team.js, and the "village" block in styles.css.
+// FIESTA village: everyone as a little pixel character, dressed up from their profile.
+// An easter egg now: click the FIESTA logo in the side menu five times quickly (openVillage, wired in app.js).
+// To take it out: delete this file, its imports in app.js and team.js, and the "village" block in styles.css.
 import { S, db, h, avatar, emailOf, isAdmin, realAdmin, teamSorted, teamById, toast, dbErr, openDrawer, closeDrawer,
   today, daysUntil, fmtShort, nextMeeting, allEvents, posts, ownersFor, isDone, taskOwners, BRANDS } from "./core.js";
 import { openItem } from "./calendar.js";
@@ -115,7 +116,18 @@ export function sprite(t, cls, look){
   return el;
 }
 
-/* ---------- the village on Home ---------- */
+/* ---------- the hidden village ---------- */
+export function openVillage(){
+  document.querySelector(".vil-egg")?.remove();
+  const v = village(); if (!v) return;
+  const dlg = h("dialog",{class:"vil-egg", "aria-label":"FIESTA village"},
+    h("div",{class:"vil-egg-h"}, h("div",{}, h("b",{},"🎉 You found the FIESTA village"), h("div",{class:"small muted"},"Everyone on the team. Hover over someone to see what they're up to.")),
+      h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => { dlg.close(); openCharacter(); }},"Dress up my character"),
+        h("button",{class:"icon-btn", type:"button", "aria-label":"Close", onclick:() => dlg.close()},"×"))), v);
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.addEventListener("click", ev => { if (ev.target === dlg) dlg.close(); });
+  document.body.append(dlg); dlg.showModal();
+}
 // event days: a string of little flags along the top edge of the card, and two balloons
 const GARLAND = `<svg class="vil-garland" viewBox="0 0 320 12" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><rect class="v-string" x="0" y="1" width="320" height="1"/>` +
   [...Array(27)].map((_, i) => `<rect class="v-pen p${i % 3}" x="${2 + i * 12}" y="2" width="6" height="5"/><rect class="v-pen p${i % 3}" x="${3.5 + i * 12}" y="7" width="3" height="3"/>`).join("") + `</svg>`;
@@ -206,7 +218,7 @@ export function openCharacter(){
   paint();
   const msg = h("div",{class:"cmp-status"});
   openDrawer("My FIESTA character", [
-    h("p",{class:"muted", style:"margin:0"},"This is you in the FIESTA village on Home."),
+    h("p",{class:"muted", style:"margin:0"},"This is you in the hidden FIESTA village."),
     preview,
     group("Skin", "skin", LOOK.skin, true), group("Hair", "hair", LOOK.hair), group("Hair color", "hairColor", LOOK.hairColor, true),
     group("Top", "top", LOOK.top, true), group("Neck", "tie", LOOK.tie), group("Bottoms", "bottom", LOOK.bottom), group("Bottoms color", "bottomColor", LOOK.bottomColor, true),
