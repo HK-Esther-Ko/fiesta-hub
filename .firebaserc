@@ -1,0 +1,2 @@
+{ "projects": { "default": "fiesta-hub-68418" },
+  "targets": { "fiesta-hub-68418": { "hosting": { "hub": ["fiesta-media-hub"] } } } }
