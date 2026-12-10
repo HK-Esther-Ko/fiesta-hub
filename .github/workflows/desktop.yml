@@ -1,4 +1,4 @@
-# Builds the FIESTA Hub desktop app (desktop/) for Mac and Windows and attaches both installers to a GitHub release.
+# Builds the FIESTA Media Hub desktop app (desktop/) for Mac and Windows and attaches both installers to a GitHub release.
 # Run it from Actions → "Desktop app" → Run workflow, or push a tag like desktop-v1.0.0.
 name: Desktop app
 on:
@@ -47,8 +47,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('desktop-build-{0}', github.run_number) }}
-          name: FIESTA Hub desktop app
+          name: FIESTA Media Hub desktop app
           body: |
-            Mac: open the .dmg, drag FIESTA Hub to Applications. The first time, right-click the app → Open (it isn't signed by Apple).
+            Mac: open the .dmg, drag FIESTA Media Hub to Applications. The first time, right-click the app → Open (it isn't signed by Apple).
             Windows: run the .exe. If Windows says it protected your PC: More info → Run anyway.
           files: out/*

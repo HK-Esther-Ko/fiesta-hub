@@ -1,7 +1,7 @@
 {
   "name": "fiesta-hub-desktop",
-  "productName": "FIESTA Hub",
-  "version": "1.0.0",
+  "productName": "FIESTA Media Hub",
+  "version": "1.0.1",
   "description": "FIESTA Media Hub as a desktop app",
   "main": "main.js",
   "author": "FIESTA Media Team",
@@ -16,22 +16,25 @@
   },
   "build": {
     "appId": "community.fiesta.hub",
-    "productName": "FIESTA Hub",
+    "productName": "FIESTA Media Hub",
     "files": [
       "main.js",
       "preload.js",
-      "icon.png"
+      "icon.png",
+      "tray.png"
     ],
     "win": {
       "target": "nsis",
-      "icon": "icon.png"
+      "icon": "icon.ico"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
-      "shortcutName": "FIESTA Hub",
-      "createDesktopShortcut": true
+      "shortcutName": "FIESTA Media Hub",
+      "createDesktopShortcut": true,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico"
     },
     "mac": {
       "target": "dmg",
@@ -40,8 +43,8 @@
       "identity": null
     },
     "dmg": {
-      "title": "FIESTA Hub"
+      "title": "FIESTA Media Hub"
     },
-    "artifactName": "FIESTA-Hub-${os}-${version}.${ext}"
+    "artifactName": "FIESTA-Media-Hub-${os}-${version}.${ext}"
   }
 }

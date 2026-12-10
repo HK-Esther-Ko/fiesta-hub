@@ -1,4 +1,4 @@
-// FIESTA Hub desktop app: the hub in its own window, like Slack.
+// FIESTA Media Hub desktop app: the hub in its own window, like Slack.
 //  • Windows and Mac; starts when you sign in (in the tray / menu bar, out of the way)
 //  • closing the window keeps it running in the tray, so alerts keep coming
 //  • unread alerts show on the taskbar icon and the tray
@@ -23,7 +23,7 @@ function show(){ if (!win) return; if (win.isMinimized()) win.restore(); win.sho
 
 function createWindow(){
   win = new BrowserWindow({
-    width: 1360, height: 880, minWidth: 420, minHeight: 500, show: !startHidden, icon, title: "FIESTA Hub", autoHideMenuBar: true,
+    width: 1360, height: 880, minWidth: 420, minHeight: 500, show: !startHidden, icon, title: "FIESTA Media Hub", autoHideMenuBar: true,
     backgroundColor: "#f6f6f4",
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: false, backgroundThrottling: false }
   });
@@ -37,16 +37,26 @@ function createWindow(){
   // X hides to the tray instead of quitting
   win.on("close", e => { if (!quitting){ e.preventDefault(); win.hide(); } });
   win.on("page-title-updated", e => e.preventDefault());
+  // F5 / Ctrl+R reload, Ctrl+Shift+R reloads without the cache
+  win.webContents.on("before-input-event", (e, i) => {
+    if (i.type !== "keyDown") return;
+    const mod = i.control || i.meta;
+    if (i.key === "F5" || (mod && i.key.toLowerCase() === "r")){ e.preventDefault(); i.shift ? win.webContents.reloadIgnoringCache() : win.webContents.reload(); }
+  });
+  // after the app has been hidden a long while, come back to the newest hub
+  let hiddenAt = 0;
+  win.on("hide", () => { hiddenAt = Date.now(); });
+  win.on("show", () => { if (hiddenAt && Date.now() - hiddenAt > 6 * 3600e3) win.webContents.reloadIgnoringCache(); });
 }
 
 const isMac = process.platform === "darwin";
 function setBadge(n){
   unread = n;
   if (isMac && app.dock) app.dock.setBadge(n ? String(n) : "");
-  if (tray) tray.setToolTip(n ? `FIESTA Hub · ${n} new` : "FIESTA Hub");
+  if (tray) tray.setToolTip(n ? `FIESTA Media Hub · ${n} new` : "FIESTA Media Hub");
   if (win){
     if (!isMac) win.setOverlayIcon(n ? badgeImage(n) : null, n ? `${n} new` : "");
-    win.setTitle(n ? `(${n}) FIESTA Hub` : "FIESTA Hub");
+    win.setTitle(n ? `(${n}) FIESTA Media Hub` : "FIESTA Media Hub");
     if (n && !win.isFocused()){ if (isMac && app.dock) app.dock.bounce("informational"); else win.flashFrame(true); }
   }
   buildTrayMenu();
@@ -62,12 +72,12 @@ function buildTrayMenu(){
   if (!tray) return;
   const login = app.getLoginItemSettings().openAtLogin;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: unread ? `Open FIESTA Hub (${unread} new)` : "Open FIESTA Hub", click: show },
+    { label: unread ? `Open FIESTA Media Hub (${unread} new)` : "Open FIESTA Media Hub", click: show },
     { type: "separator" },
     { label: isMac ? "Open at login" : "Start when Windows starts", type: "checkbox", checked: login, click: m => setLogin(m.checked) },
     { label: "Reload", click: () => win && win.reload() },
     { type: "separator" },
-    { label: "Quit FIESTA Hub", click: () => { quitting = true; app.quit(); } }
+    { label: "Quit FIESTA Media Hub", click: () => { quitting = true; app.quit(); } }
   ]));
 }
 const setLogin = on => { app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"] }); buildTrayMenu(); };
@@ -83,7 +93,7 @@ app.whenReady().then(() => {
   // macOS needs an app menu for copy / paste / quit shortcuts
   if (isMac) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }]));
   createWindow();
-  tray = new Tray(icon.resize({ width: isMac ? 18 : 16, height: isMac ? 18 : 16 }));
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "tray.png")).resize({ width: isMac ? 18 : 16, height: isMac ? 18 : 16 }));
   tray.on("click", show);
   buildTrayMenu();
   setBadge(0);
