@@ -2,7 +2,7 @@
 // Lives in the SAME Apps Script project as instagram-sync.gs and uses its helpers (graph, update, listContent, …):
 // add it as a second file there (+ → Script → name it "instagram-publish").
 //
-// Every 5 minutes it posts the Instagram cards someone pressed Schedule on, once their time has come.
+// Every minute it posts the Instagram cards someone pressed Schedule on, once their time has come.
 // Safety rails:
 //   • nothing goes out unless the admin switch in the hub is on (Firestore config/publish → instagram: true)
 //   • only cards whose Instagram state is "scheduled" (someone pressed Schedule) and whose time has come
@@ -12,7 +12,7 @@
 // The token (IG_TOKEN, same as the sync) needs Meta's publishing permission: instagram_content_publish
 // (Facebook login) or instagram_business_content_publish (Instagram login). checkPublishing() tells you.
 
-const PUBLISH_EVERY_MIN = 5;
+const PUBLISH_EVERY_MIN = 1;   // a quick look: only the switch and the scheduled cards are read, so it costs almost nothing
 
 // run once by hand: checks the token can publish, then starts the 5-minute timer
 function setupPublishing(){
@@ -44,7 +44,7 @@ function publishDue(){
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(2000)) return;                            // a run is still going
   try{
-    const due = listContent().filter(p => {
+    const due = scheduledCards().filter(p => {
       const x = p.ch && p.ch.Instagram;
       return x && x.state === "scheduled" && x.scheduledAt && Date.parse(x.scheduledAt) <= Date.now();
     });
@@ -145,7 +145,13 @@ function graphPost(path, params, token){
 }
 const clean = o => { const r = {}; for (const k in o) if (o[k] != null) r[k] = o[k]; return r; };
 
-/* ---------- Firestore: one document ---------- */
+/* ---------- Firestore ---------- */
+// only the cards waiting to go up (one small query, not the whole calendar)
+function scheduledCards(){
+  const r = fsFetch(`${DOCS}:runQuery`, "post", {structuredQuery:{from:[{collectionId:"content"}],
+    where:{fieldFilter:{field:{fieldPath:"ch.Instagram.state"}, op:"EQUAL", value:{stringValue:"scheduled"}}}}});
+  return (Array.isArray(r) ? r : []).filter(x => x.document).map(x => ({id:x.document.name.split("/").pop(), ...fromFields(x.document.fields || {})}));
+}
 function readDoc(path){
   try{ const d = fsFetch(`${DOCS}/${path}`, "get"); return fromFields(d.fields || {}); }
   catch(e){ return null; }

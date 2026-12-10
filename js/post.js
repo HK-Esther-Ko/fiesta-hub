@@ -287,6 +287,17 @@ export function openItem(id, channel){
     await save({state:"scheduled", scheduledAt:zonedIso(y.date, y.time, y.tz), scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false},
       `Scheduled for ${fmt(y.date)} · ${timeText(y.time, y.tz)}.`);
   }}, locked ? "Update schedule" : "Schedule") : null;
+  // Post now: goes up within a minute or two (the publisher checks every minute); asks first, it's public
+  const nowBtn = ig && on && !x.finishInApp ? h("button",{class:"btn", type:"button", onclick:async () => {
+    const miss = ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), {...read(), date:"x", time:"x"}).filter(m => !/^a (date|time)/.test(m));
+    if (miss.length){ hint.textContent = "To post, add " + miss.join(", ") + "."; return; }
+    if (!confirm(`Post “${c.title}” on FIESTA's Instagram now?\n\nIt goes up within a couple of minutes and everyone can see it.`)) return;
+    const t = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone:tz.value, hourCycle:"h23", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit"})
+      .formatToParts(new Date()).map(q => [q.type, q.value]));
+    date.value = `${t.year}-${t.month}-${t.day}`; time.value = `${t.hour}:${t.minute}`;
+    await save({state:"scheduled", scheduledAt:new Date().toISOString(), scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false},
+      "Posting now. It'll show as Published in a minute or two.");
+  }},"Post now") : null;
   const paint = () => {
     const n = cap.value.length, max = CAP_MAX[p];
     count.textContent = max ? `${n.toLocaleString("en-US")} / ${max.toLocaleString("en-US")}` : ""; count.classList.toggle("bad", !!max && n > max);
@@ -302,9 +313,10 @@ export function openItem(id, channel){
   const foot = locked ? [
       h("button",{class:"btn danger", type:"button", onclick:() => save({state:"planned", scheduledAt:null}, "Schedule cancelled. It's back to Planned.")},"Cancel schedule")]
     : [h("button",{class:"btn", type:"button", onclick:() => save()},"Save details"),
-      ig ? h("button",{class:"btn", type:"button", onclick:() => save({finishInApp:!x.finishInApp}, x.finishInApp ? "Back to scheduling from the hub." : "Marked to finish in Instagram.")},
-        x.finishInApp ? "Schedule from the hub instead" : "Finish in Instagram") : null,
-      schedBtn];
+      x.finishInApp ? h("button",{class:"btn", type:"button", onclick:() => save({finishInApp:false}, "Back to posting from the hub.")},"Post from the hub instead") : null,
+      nowBtn, schedBtn];
+  // rarely used: finishing a reel in the Instagram app (music)
+  if (ig && !x.finishInApp && !locked) menu.splice(1, 0, ["Finish in the Instagram app (music)", () => save({finishInApp:true}, "Marked to finish in Instagram.")]);
 
   const sameCap = p === "LinkedIn" && c.platforms.includes("Instagram") && !locked ? h("button",{class:"link", type:"button", onclick:() => { cap.value = chOf(c, "Instagram").caption; paint(); }},"Use the Instagram caption") : null;
   const finishTools = ig && x.finishInApp ? h("div",{class:"row tight"},
