@@ -58,7 +58,7 @@ function listView(list){
 /* ---------- Instagram Grid ---------- */
 // newest first, like the profile: what's up, plus planned posts that already have a picture
 function gridView(list){
-  const tiles = list.filter(e => e.p === "Instagram" && (e.x.state === "published" || (e.c.media || []).length || e.c.cover)).sort((a, b) => b.x.date.localeCompare(a.x.date));
+  const tiles = list.filter(e => e.p === "Instagram" && (e.x.state === "published" || (e.c.media || []).length || e.c.cover || e.c.igThumb)).sort((a, b) => b.x.date.localeCompare(a.x.date));
   if (!tiles.length) return h("div",{class:"card lv-empty pad"},"Nothing to show yet. Instagram posts appear here once they're up or have files.");
   return h("div",{class:"igrid"}, ...tiles.map(e => h("button",{class:"card igrid-tile" + (e.x.state === "published" ? "" : " planned"), type:"button", onclick:() => openItem(e.c.id, "Instagram")},
     thumb(e.c, "md", "Instagram"), h("span",{class:"igrid-cap"}, h("span",{class:"igrid-t"}, e.c.title), badge("Instagram", e.x.state)))));

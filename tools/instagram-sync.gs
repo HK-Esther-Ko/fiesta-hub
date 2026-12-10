@@ -7,6 +7,8 @@
 //   • during the first week: the running numbers every hour (perf.Instagram.live; the hub shows them greyed, they don't count toward winners)
 //   • about a day after it goes up: views at 24 hours
 //   • from 7 days on: the week's numbers (views, likes, comments, shares, saves, followers, who commented)
+//   • the post's picture (igThumb) for the hub's calendar and Instagram Grid, for the last year of posts. Meta's image
+//     links expire, so they're fetched again every few days; nothing is stored but the link.
 // It never touches numbers someone typed in by hand for the same week.
 //
 // It works with either of Meta's two token kinds; the script tells them apart by themselves:
@@ -24,6 +26,8 @@
 
 const FIREBASE_PROJECT = "fiesta-hub-68418";
 const DAYS_BACK = 45;                    // only posts from the last 45 days are checked
+const THUMB_DAYS_BACK = 365;             // pictures for the calendar: the last year of posts
+const THUMB_REFRESH_DAYS = 3;            // Meta's image links expire; fetch them again this often
 const DEFAULT_OWNER = "esther";          // owner of posts the sync adds; recaps go to RECAP_OWNER (matches the hub's rules)
 const RECAP_OWNER = "gaia";
 
@@ -44,12 +48,12 @@ function setup(){
 function syncInstagram(){
   const token = renewToken(), ig = igUserId(token);
   const followers = graph(`/${ig}`, {fields:"followers_count"}, token).followers_count;
-  const since = Date.now() - DAYS_BACK * 864e5, media = [];
-  let page = graph(`/${ig}/media`, {fields:"id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit:50}, token);
+  const since = Date.now() - DAYS_BACK * 864e5, thumbSince = Date.now() - THUMB_DAYS_BACK * 864e5, media = [], older = [];
+  let page = graph(`/${ig}/media`, {fields:"id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url", limit:50}, token);
   while (page){
-    for (const m of page.data || []) if (Date.parse(m.timestamp) >= since) media.push(m);
+    for (const m of page.data || []){ const t = Date.parse(m.timestamp); if (t >= since) media.push(m); else if (t >= thumbSince) older.push(m); }
     const last = (page.data || []).slice(-1)[0];
-    page = page.paging && page.paging.next && last && Date.parse(last.timestamp) >= since ? JSON.parse(UrlFetchApp.fetch(page.paging.next).getContentText()) : null;
+    page = page.paging && page.paging.next && last && Date.parse(last.timestamp) >= thumbSince ? JSON.parse(UrlFetchApp.fetch(page.paging.next).getContentText()) : null;
   }
   const posts = listContent(), tz = Session.getScriptTimeZone();
   let changed = 0;
@@ -86,10 +90,27 @@ function syncInstagram(){
         "perf.Instagram.shares":ins.shares, "perf.Instagram.saves":ins.saved, "perf.Instagram.followers":followers,
         "perf.Instagram.commenters":commenters(m.id, token), "perf.Instagram.recordedAt":new Date().toISOString(), "perf.Instagram.syncedWeek":true});
     }
+    Object.assign(patch, thumbPatch(post, m));
     for (const k in patch) if (patch[k] == null) delete patch[k];
     if (Object.keys(patch).length){ patch.updatedAt = new Date().toISOString(); update(post.id, patch); changed++; }
   }
-  Logger.log(`${media.length} Instagram posts from the last ${DAYS_BACK} days; ${changed} updated in the hub.`);
+  // older posts: only the picture, on the calendar post that already has this link
+  let pics = 0;
+  for (const m of older){
+    const post = posts.find(p => (p.postUrls || {}).Instagram === m.permalink || p.postUrl === m.permalink);
+    const patch = post ? thumbPatch(post, m) : {};
+    if (Object.keys(patch).length){ update(post.id, patch); pics++; }
+  }
+  Logger.log(`${media.length} Instagram posts from the last ${DAYS_BACK} days; ${changed} updated in the hub. Pictures refreshed on ${pics} older posts.`);
+}
+
+// the post's picture: the cover for a reel or video, the first image otherwise; refreshed when it's old
+function thumbPatch(post, m){
+  const url = m.thumbnail_url || m.media_url;
+  if (!url) return {};
+  const at = Date.parse(post.igThumbAt || 0) || 0;
+  if (post.igThumb && Date.now() - at < THUMB_REFRESH_DAYS * 864e5) return {};
+  return {igThumb:url, igThumbAt:new Date().toISOString()};
 }
 
 /* ---------- Meta ---------- */
