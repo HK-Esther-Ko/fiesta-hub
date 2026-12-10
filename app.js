@@ -12,7 +12,7 @@ import "./js/drive.js";
 import "./js/sops.js";
 import "./js/cycle.js";
 import "./js/access.js";
-import { openItem } from "./js/calendar.js";
+import { openItem, calView } from "./js/calendar.js";
 import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
@@ -23,7 +23,7 @@ import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert } f
 const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({behavior:"smooth", block:"start"}), 60);
 const NAV = [
   ["home","Home"],
-  ["calendar","Calendar", () => [["cal","Calendar", () => true, () => {}], ["up","Coming up", () => false, () => scrollTo("upcoming")]]],
+  ["calendar","Calendar", () => [["month","Month"],["week","Week"],["list","List"]].map(([k, l]) => [k, l, () => calView() === k, () => { S.calView = k; if (k !== "month" && !S.calDay) S.calDay = today(); }])],
   ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
   ["analytics","Analytics", () => [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
@@ -287,6 +287,8 @@ function start(){
   db.collection("edits").orderBy("at", "desc").limit(200).onSnapshot(s => { S.edits = s.docs.map(d => ({id:d.id, ...d.data()})); if (S.view === "analytics") renderMain(); }, onErr);
   db.doc("config/links").onSnapshot(d => { S.links = d.exists ? d.data() : {}; renderMain(); }, onErr);
   db.doc("config/meetings").onSnapshot(d => { S.meetCfg = d.exists ? d.data() : null; moveMeetingToWednesday(); renderMain(); }, onErr);
+  // the hub's Instagram publisher: Schedule is offered only once it's switched on ({instagram:true})
+  db.doc("config/publish").onSnapshot(d => { S.publishCfg = d.exists ? d.data() : null; if (S.view === "calendar") renderMain(); }, onErr);
   db.doc("config/funnel").onSnapshot(d => { S.funnelCfg = d.exists ? d.data() : null; renderHeader(); renderMain(); }, onErr);
 }
 // one-time change (Dec 2026): the media team meeting moved from Fridays to Wednesdays 1:30–2:15 PM, weekly from Dec 9.

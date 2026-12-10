@@ -30,13 +30,15 @@ service cloud.firestore {
       allow update: if isMember() && id == myTeam()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo', 'contactEmail', 'pixel']);
     }
-    // calendar posts: the people a post belongs to (ownerIds) update its progress, brief, links, its numbers and tags,
+    // calendar posts: the people a post belongs to (ownerIds) update its progress, brief, links, files, channel dates and captions, its numbers and tags,
     // and (for a newsletter) the winning posts picked for it
     match /content/{id} {
       allow update: if isMember() && myTeam() in resource.data.get('ownerIds', [])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'driveUrl', 'finalUrl', 'postUrl', 'postUrls', 'publishedAt',
           'perf', 'perfWinner', 'pillar', 'hook', 'cta', 'founder', 'learned', 'features', 'updatedAt',
-          'formats', 'eventDate', 'repurposeTo', 'repurposeStatus', 'nl']);
+          'formats', 'eventDate', 'repurposeTo', 'repurposeStatus', 'nl',
+          // the post card (js/post.js): each channel's date / time / caption / state, the shared files, and the earliest date
+          'ch', 'media', 'cover', 'publishDate']);
     }
     // the tracker (Analytics → Sheet / Newsletter numbers): anyone on the team fixes any post's numbers and tags;
     // every change is also written to /edits so the history shows who changed what

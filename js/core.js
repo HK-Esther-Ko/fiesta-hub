@@ -156,6 +156,40 @@ export function normItem(c){
   if (c.postUrl && !postUrls[platform]) postUrls[platform] = c.postUrl;
   return {...c, status, brand, platform, platforms, format:formats[platform], formats, postUrls};
 }
+/* ---------- channels: each platform on a post has its own date, time, caption, state and link ---------- */
+// Stored under ch.<Platform> = {date, time, tz, caption, state, finishInApp, scheduledAt, tags[], location}.
+// The files (media[], cover) are shared by every channel of the post. Older posts have none of this; they read
+// through chOf() so every view sees one shape:
+//   planned   → on the calendar, nothing is set to go out by itself (files and caption can be missing)
+//   scheduled → the hub's publisher will post it at scheduledAt (only Instagram, only after Schedule succeeded)
+//   finish    → an Instagram reel someone finishes and posts in the Instagram app (music); the date is the plan
+//   published → it's up: the link is on the post
+export const TZ = "America/Chicago";
+export const CH_LABEL = {planned:"Planned", scheduled:"Scheduled", finish:"Finish in Instagram", published:"Published"};
+export const chLabel = (p, st) => st === "published" && p === "Newsletter" ? "Sent" : CH_LABEL[st];
+export function chOf(c, p){
+  const x = c.ch?.[p] || {}, link = safeUrl(c.postUrls?.[p]);
+  const legacyDone = !c.ch?.[p] && c.status === "published";
+  const state = link || legacyDone || x.state === "published" ? "published" : x.state === "scheduled" ? "scheduled"
+    : p === "Instagram" && x.finishInApp ? "finish" : "planned";
+  return {...x, state, link, date:x.date || c.publishDate || "", time:x.time || "", tz:x.tz || TZ, caption:x.caption ?? (c.platforms?.length === 1 ? c.notes || "" : "")};
+}
+// one entry per post per day: a post going to Instagram on Tue and LinkedIn on Thu shows on both days
+export function chDays(c){
+  const by = {};
+  for (const p of c.platforms){ const x = chOf(c, p); if (x.date) (by[x.date] ||= []).push(p); }
+  return Object.entries(by).map(([date, plats]) => ({c, date, plats}));
+}
+// the post-wide progress older views read (Not started / In production / Published), from the channels
+export function rollupStatus(c){
+  const states = c.platforms.map(p => chOf(c, p).state);
+  if (states.every(s => s === "published")) return "published";
+  return states.some(s => s !== "planned") || (c.media || []).length || c.platforms.some(p => chOf(c, p).caption) ? "doing" : "todo";
+}
+// a Drive file link → its id; the thumbnail loads with the viewer's own Google sign-in
+export const driveId = u => (String(u || "").match(/(?:\/d\/|[?&]id=)([A-Za-z0-9_-]{20,})/) || [])[1] || "";
+export const thumbOf = m => !m ? "" : m.id ? `https://drive.google.com/thumbnail?id=${m.id}&sz=w480` : safeUrl(m.url) || "";
+export const firstThumb = c => thumbOf((c.cover && {id:driveId(c.cover), url:c.cover}) || (c.media || []).find(m => m.kind !== "video") || (c.media || [])[0]);
 export const whereText = c => c.platforms.map(p => p === "Newsletter" ? p : `${p} ${c.formats[p]}`).join(" + ");
 export const platformIcons = (c, size) => c.platforms.map(p => icon(PLATFORMS[p].icon, size));
 export const isPost = c => !NON_POST.has(c.type);

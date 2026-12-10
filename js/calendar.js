@@ -1,31 +1,149 @@
-// Content calendar: what goes up, where and when. Each post has one date; what's coming up is listed under the grid.
-import { S, db, h, icon, isAdmin, realAdmin, registerView, renderMain, setView, save, ymd, parse, pad, today, addDays, daysUntil, fmt, fmtShort, monthName, firstOfMonth,
-  safeUrl, BRANDS, PLATFORMS, STATUS, statusLabel, normItem, posts, isDone, isLate, ownersFor, OWNER_RULES, brandChip, statusPill, datePill, whereText, platformIcons,
-  allEvents, meetingsBetween, seriesById, nameOf, firstName, teamById, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, select, textarea, sendEmail, HUB_URL, initials } from "./core.js";
-import { threadList, composer, updateThreads } from "./chat.js";
-import { prepSection } from "./requests.js";
+// Content calendar: Month to skim the whole month (posts, team meetings, events), Week and List to work on the
+// coming week with each post's picture, full title, channels, time and state. Every view opens the same card (js/post.js).
+import { S, db, h, icon, isAdmin, registerView, renderMain, setView, ymd, parse, pad, today, addDays, daysUntil, fmt, fmtShort, monthName, firstOfMonth,
+  BRANDS, PLATFORMS, statusLabel, normItem, posts, isDone, isLate, ownersFor, OWNER_RULES, statusPill, datePill, whereText, platformIcons,
+  allEvents, meetingsBetween, nameOf, firstName, teamById, toast, dbErr, openDrawer, closeDrawer, field, input, select, initials,
+  CH_LABEL, chOf, chDays } from "./core.js";
 import { openMeeting } from "./meeting.js";
-import { perfSection, postPreview } from "./funnel.js";
-// the first time a post is marked Published, note when (the funnel and the "new post" alerts use it)
-const upAt = (raw, st) => st === "published" && !raw?.publishedAt ? {publishedAt:new Date().toISOString()} : {};
+import { openItem, openNewPost, openPlanWeek, chPill, thumb, timeText, mondayOf } from "./post.js";
+export { openItem };
 
 const visible = () => posts().filter(c => !S.brandOff.has(c.brand) && c.platforms.some(p => !S.platformOff.has(p)));
+// a post's entries, one per day it goes out, keeping only the channels the filters show
+const entries = list => list.flatMap(chDays).map(e => ({...e, plats:e.plats.filter(p => !S.platformOff.has(p))})).filter(e => e.plats.length);
 const ownerTag = c => ownersFor(c).map(id => initials(nameOf(id))).join(" + ");
+const ST_ORDER = ["planned","finish","scheduled","published"];
+const entryState = e => e.plats.map(p => chOf(e.c, p).state).sort((a, b) => ST_ORDER.indexOf(a) - ST_ORDER.indexOf(b))[0];
+const entryTime = e => e.plats.map(p => chOf(e.c, p).time).filter(Boolean).sort()[0] || "";
+const byTime = (a, b) => (a.plats[0] === "Newsletter" ? -1 : 0) - (b.plats[0] === "Newsletter" ? -1 : 0) || (entryTime(a) || "99").localeCompare(entryTime(b) || "99");
 
 function filters(){
   const tog = (set, k, label, c, ic) => h("button",{class:"fchip", type:"button", style:c ? `--c:${c}` : null, "aria-pressed":String(!set.has(k)),
     onclick:() => { set.has(k) ? set.delete(k) : set.add(k); renderMain(); }}, ic ? icon(ic, 14) : h("i",{class:"fdot"}), label);
   return h("div",{class:"filters"},
     h("div",{class:"fgroup"}, h("span",{class:"flabel"},"Brand"), ...Object.entries(BRANDS).map(([k, B]) => tog(S.brandOff, k, B.label, B.c))),
-    h("div",{class:"fgroup"}, h("span",{class:"flabel"},"Platform"), ...Object.entries(PLATFORMS).map(([k, P]) => tog(S.platformOff, k, P.label, null, P.icon))));
-}
-function chip(c){
-  return h("button",{class:`ev st-${c.status}` + (c.platform === "Newsletter" ? " nl" : "") + (isLate(c) ? " late" : ""), type:"button",
-    style:`--c:${BRANDS[c.brand].c}`, title:`${c.title} · ${whereText(c)} · ${statusLabel(c.status)}`, onclick:() => openItem(c.id)},
-    h("span",{class:"ev-ic"}, ...platformIcons(c, 12)), h("span",{class:"ev-t"}, c.title), h("span",{class:"ev-o"}, ownerTag(c)));
+    h("div",{class:"fgroup"}, h("span",{class:"flabel"},"Channel"), ...Object.entries(PLATFORMS).map(([k, P]) => tog(S.platformOff, k, P.label, null, P.icon))));
 }
 
-// one week, Monday to Sunday: each post as its platform icons, full title and a status dot (details on hover and in the drawer)
+/* ---------- the period being looked at, shared by every view ---------- */
+export const calView = () => ["month","week","list"].includes(S.calView) ? S.calView : "month";
+const anchor = () => S.calDay || today();
+function setAnchor(d){ S.calDay = d; S.month = firstOfMonth(parse(d)); renderMain(); }
+function switchView(v){
+  const cur = calView(), a = anchor();
+  // Month → Week: today if it's in the month on screen, else the month's first week
+  if (cur === "month" && v !== "month"){ const m = ymd(S.month).slice(0, 7); S.calDay = today().slice(0, 7) === m ? today() : `${m}-01`; }
+  S.calView = v; S.month = firstOfMonth(parse(S.calDay || a)); renderMain();
+}
+
+/* ---------- Month ---------- */
+function monthChip(e){
+  const c = e.c, st = entryState(e), t = entryTime(e);
+  return h("button",{class:`mc cs-b-${st}` + (e.plats[0] === "Newsletter" ? " nl" : "") + (isLate(c) && st === "planned" ? " late" : ""), type:"button", style:`--c:${BRANDS[c.brand].c}`,
+    title:`${c.title} · ${e.plats.map(p => `${p}: ${CH_LABEL[chOf(c, p).state]}`).join(" · ")}${t ? " · " + timeText(t) : ""}`, onclick:ev => { ev.stopPropagation(); openItem(c.id); }},
+    (c.media || []).length || c.cover ? thumb(c, "xs") : null,
+    h("span",{class:"mc-ic"}, ...e.plats.map(p => icon(PLATFORMS[p].icon, 11))), h("span",{class:"mc-t"}, c.title), h("i",{class:"mc-dot cs-" + st}));
+}
+function monthView(items){
+  const m = S.month, y = m.getFullYear(), mo = m.getMonth();
+  const start = new Date(y, mo, 1 - m.getDay()), byDay = {}, evDay = {};
+  for (const e of entries(items)) (byDay[e.date] ||= []).push(e);
+  for (const k in byDay) byDay[k].sort(byTime);
+  for (const e of allEvents()) if (!S.brandOff.has(e.brand)) (evDay[e.date] ||= []).push(e);
+  const meet = new Set(meetingsBetween(ymd(start), ymd(addDays(start, 41))));
+  const weeks = Math.ceil((m.getDay() + new Date(y, mo + 1, 0).getDate()) / 7);
+  const cells = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => h("div",{class:"dow"}, d));
+  for (let i = 0; i < weeks * 7; i++){
+    const d = addDays(start, i), key = ymd(d);
+    // clicking a day's empty space plans a post on it (admins)
+    cells.push(h("div",{class:"day" + (d.getMonth() !== mo ? " out" : "") + (key === today() ? " today" : "") + (isAdmin() ? " can-add" : ""),
+      onclick:isAdmin() ? ev => { if (ev.target === ev.currentTarget || ev.target.classList.contains("d-top")) openNewPost(key); } : null},
+      h("div",{class:"d-top"}, h("button",{class:"dnum", type:"button", title:"Open this week", onclick:ev => { ev.stopPropagation(); S.calView = "week"; setAnchor(key); }}, d.getDate()),
+        isAdmin() ? h("button",{class:"d-add", type:"button", "aria-label":`Plan a post on ${fmt(key)}`, title:"Plan a post on this day", onclick:ev => { ev.stopPropagation(); openNewPost(key); }},"+") : null),
+      meet.has(key) ? h("button",{class:"evt meet", type:"button", title:"Media team meeting" + (S.meetCfg?.time ? " · " + S.meetCfg.time : ""), onclick:ev => { ev.stopPropagation(); openMeeting(key); }},
+        h("span",{class:"evt-k"},"Meeting"), S.meetCfg?.time || "Media team") : null,
+      ...(evDay[key] || []).map(e => h("div",{class:"evt", style:`--c:${(BRANDS[e.brand] || {}).c || "var(--muted)"}`}, h("span",{class:"evt-k"},"Event"), e.name)),
+      ...(byDay[key] || []).map(monthChip)));
+  }
+  return h("div",{class:"card cal-wrap"}, h("div",{class:"cal"}, cells));
+}
+
+/* ---------- Week (board) and List ---------- */
+const weekOf = d => { const mon = parse(mondayOf(d)); return [...Array(7)].map((_, i) => ymd(addDays(mon, i))); };
+function weekCardEl(e){
+  const c = e.c;
+  return h("button",{class:"wk-card cs-b-" + entryState(e), type:"button", style:`--c:${BRANDS[c.brand].c}`, onclick:() => openItem(c.id)},
+    thumb(c, "md"),
+    h("span",{class:"wk-t"}, c.title),
+    h("span",{class:"wk-ch"}, ...e.plats.map(p => chPill(c, p, true))));
+}
+function weekView(items){
+  const days = weekOf(anchor()), es = entries(items), meet = new Set(meetingsBetween(days[0], days[6])), evs = allEvents().filter(e => !S.brandOff.has(e.brand));
+  return h("div",{class:"wk"}, ...days.map(d => {
+    const list = es.filter(e => e.date === d).sort(byTime);
+    return h("div",{class:"wk-day" + (d === today() ? " today" : d < today() ? " past" : "")},
+      h("div",{class:"wk-h"}, h("span",{class:"wa-d"}, parse(d).toLocaleDateString("en-US",{weekday:"short"})), h("span",{class:"wa-n"}, parse(d).getDate()),
+        d === today() ? h("span",{class:"wa-today"},"Today") : null,
+        isAdmin() ? h("button",{class:"d-add on", type:"button", "aria-label":`Plan a post on ${fmt(d)}`, title:"Plan a post on this day", onclick:() => openNewPost(d)},"+") : null),
+      meet.has(d) ? h("button",{class:"wa-ev meet", type:"button", onclick:() => openMeeting(d)}, icon("video", 13), h("span",{}, "Media team meeting", S.meetCfg?.time ? h("small",{}, S.meetCfg.time) : null)) : null,
+      ...evs.filter(e => e.date === d).map(e => h("div",{class:"wa-ev", style:`--c:${(BRANDS[e.brand] || {}).c || "var(--muted)"}`}, e.name)),
+      ...list.map(weekCardEl),
+      !list.length ? h("div",{class:"wa-empty"},"Nothing planned") : null);
+  }));
+}
+function listView(items){
+  const days = weekOf(anchor()), es = entries(items);
+  const meet = new Set(meetingsBetween(days[0], days[6])), evs = allEvents().filter(e => !S.brandOff.has(e.brand));
+  return h("div",{class:"card lv"}, ...days.map(d => {
+    const list = es.filter(e => e.date === d).sort(byTime), dayEvs = evs.filter(e => e.date === d);
+    return h("div",{class:"lv-day" + (d === today() ? " today" : "")},
+      h("div",{class:"lv-h"}, h("b",{}, parse(d).toLocaleDateString("en-US",{weekday:"long", month:"short", day:"numeric"})),
+        meet.has(d) ? h("button",{class:"pill", type:"button", onclick:() => openMeeting(d)}, "Media team meeting" + (S.meetCfg?.time ? " · " + S.meetCfg.time : "")) : null,
+        ...dayEvs.map(e => h("span",{class:"pill", style:`color:${(BRANDS[e.brand] || {}).c || "var(--muted)"}`}, "Event · " + e.name)),
+        isAdmin() ? h("button",{class:"link lv-add", type:"button", onclick:() => openNewPost(d)},"+ Plan a post") : null),
+      ...list.map(e => h("button",{class:"lv-row", type:"button", style:`--c:${BRANDS[e.c.brand].c}`, onclick:() => openItem(e.c.id)},
+        thumb(e.c, "sm"),
+        h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, e.c.title), h("span",{class:"small muted"}, `${e.c.brand} · ${e.plats.map(p => p === "Newsletter" ? p : `${p} ${e.c.formats[p]}`).join(" + ")}`)),
+        h("span",{class:"lv-ch"}, ...e.plats.map(p => chPill(e.c, p, true))),
+        h("span",{class:"lv-o", title:ownersFor(e.c).map(nameOf).join(", ")}, ownerTag(e.c)))),
+      !list.length ? h("div",{class:"lv-empty"},"Nothing planned") : null);
+  }));
+}
+
+function viewCalendar(){
+  const v = calView(), items = visible();
+  if (v === "month" && S.calDay && ymd(S.month).slice(0, 7) !== S.calDay.slice(0, 7)) S.calDay = "";
+  const m = S.month, y = m.getFullYear(), mo = m.getMonth(), days = weekOf(anchor());
+  const thisMon = mondayOf(today()), nextMon = ymd(addDays(parse(thisMon), 7)), wkMon = days[0];
+  const title = v === "month" ? m.toLocaleDateString("en-US",{month:"long", year:"numeric"})
+    : `${wkMon === thisMon ? "This week" : wkMon === nextMon ? "Next week" : "Week of " + fmtShort(wkMon)} · ${fmtShort(days[0])} – ${fmtShort(days[6])}`;
+  const step = n => v === "month" ? () => { S.month = new Date(y, mo + n, 1); S.calDay = ""; renderMain(); } : () => setAnchor(ymd(addDays(parse(anchor()), 7 * n)));
+  const seg = h("div",{class:"seg view-seg", role:"group", "aria-label":"View"}, ...[["month","Month"],["week","Week"],["list","List"]].map(([k, l]) =>
+    h("button",{type:"button", "aria-pressed":String(v === k), onclick:() => switchView(k)}, l)));
+  // counts for what's on screen
+  const range = v === "month" ? e => e.date.slice(0, 7) === `${y}-${pad(mo + 1)}` : e => e.date >= days[0] && e.date <= days[6];
+  const shown = entries(items).filter(range), late = shown.filter(e => isLate(e.c) && entryState(e) === "planned" && e.date < today()).length;
+  return [
+    h("div",{class:"page-h cal-head"},
+      h("div",{class:"cal-nav"}, h("h2",{}, title),
+        h("div",{class:"seg"},
+          h("button",{type:"button", "aria-label":v === "month" ? "Previous month" : "Previous week", onclick:step(-1)},"‹"),
+          h("button",{type:"button", onclick:() => { S.month = firstOfMonth(new Date()); setAnchor(today()); }},"Today"),
+          h("button",{type:"button", "aria-label":v === "month" ? "Next month" : "Next week", onclick:step(1)},"›")),
+        v !== "month" && wkMon !== nextMon ? h("button",{class:"btn sm", type:"button", onclick:() => setAnchor(nextMon)},"Next week →") : null),
+      h("div",{class:"row tight"}, seg,
+        isAdmin() ? h("button",{class:"btn", type:"button", onclick:() => openPlanWeek(openPlanner)},"Plan next week") : null,
+        isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openNewPost(v === "month" ? "" : anchor() < today() ? today() : anchor())}, "+ New post") : null)),
+    filters(),
+    h("div",{class:"st-sum"}, ...ST_ORDER.map(k => h("span",{class:"cs cs-" + k}, `${CH_LABEL[k]} · ${shown.filter(e => entryState(e) === k).length}`)),
+      late ? h("span",{class:"cs cs-late"}, `${late} past date, not up`) : null,
+      h("span",{class:"small muted"}, v === "month" ? "Click a day to plan a post" : "Planned posts never go out by themselves")),
+    v === "month" ? monthView(items) : v === "week" ? weekView(items) : listView(items),
+    ...(v === "month" ? upcomingSections(items) : [])
+  ];
+}
+
+/* ---------- Home's week strip and lists (unchanged look) ---------- */
 export const weekDays = off => { const t0 = addDays(parse(today()), 7 * (off || 0)), mon = addDays(t0, -((t0.getDay() + 6) % 7)); return [...Array(7)].map((_, i) => ymd(addDays(mon, i))); };
 export function weekAgenda(list, off){
   const days = weekDays(off), meet = new Set(meetingsBetween(days[0], days[6])), evs = allEvents().filter(e => !S.brandOff.has(e.brand));
@@ -46,60 +164,11 @@ export function weekAgenda(list, off){
         !items.length && !meet.has(d) && !dayEvs.length ? h("div",{class:"wa-empty"},"Nothing planned") : null));
   }));
 }
-function weekCard(items){
-  const off = S.weekOff || 0, days = weekDays(off);
-  const label = off === 0 ? "This week" : off === -1 ? "Last week" : off === 1 ? "Next week" : `Week of ${fmtShort(days[0])}`;
-  const go = n => { S.weekOff = n; renderMain(); };
-  return h("section",{class:"card week-card"},
-    h("div",{class:"card-h flat"}, h("div",{}, h("h3",{}, label), h("span",{class:"small muted"}, `${fmtShort(days[0])} – ${fmtShort(days[6])} · what goes up each day`)),
-      h("div",{class:"seg"}, h("button",{type:"button", "aria-label":"Previous week", onclick:() => go(off - 1)},"‹"),
-        h("button",{type:"button", onclick:() => go(0)},"This week"), h("button",{type:"button", "aria-label":"Next week", onclick:() => go(off + 1)},"›"))),
-    weekAgenda(items, off));
-}
-
-function viewCalendar(){
-  const m = S.month, y = m.getFullYear(), mo = m.getMonth();
-  const start = new Date(y, mo, 1 - m.getDay());
-  const items = visible(), byDay = {}, evDay = {};
-  for (const c of items) if (c.publishDate) (byDay[c.publishDate] ||= []).push(c);
-  for (const k in byDay) byDay[k].sort((a, b) => (a.platform === "Newsletter" ? -1 : 0) - (b.platform === "Newsletter" ? -1 : 0));
-  for (const e of allEvents()) if (!S.brandOff.has(e.brand)) (evDay[e.date] ||= []).push(e);
-  const meet = new Set(meetingsBetween(ymd(start), ymd(addDays(start, 41))));
-  const weeks = Math.ceil((m.getDay() + new Date(y, mo + 1, 0).getDate()) / 7);
-  const cells = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => h("div",{class:"dow"}, d));
-  for (let i = 0; i < weeks * 7; i++){
-    const d = addDays(start, i), key = ymd(d);
-    cells.push(h("div",{class:"day" + (d.getMonth() !== mo ? " out" : "") + (key === today() ? " today" : "")},
-      h("div",{class:"d-top"}, h("span",{class:"dnum"}, d.getDate()),
-        isAdmin() ? h("button",{class:"d-add", type:"button", "aria-label":`Add a post on ${fmt(key)}`, title:"Add a post on this day", onclick:() => openItem(null, key)},"+") : null),
-      meet.has(key) ? h("button",{class:"evt meet", type:"button", title:"Media team meeting" + (S.meetCfg?.time ? " · " + S.meetCfg.time : ""), onclick:() => openMeeting(key)},
-        h("span",{class:"evt-k"},"Meeting"), S.meetCfg?.time || "Media team") : null,
-      ...(evDay[key] || []).map(e => h("div",{class:"evt", style:`--c:${(BRANDS[e.brand] || {}).c || "var(--muted)"}`}, h("span",{class:"evt-k"},"Event"), e.name)),
-      ...(byDay[key] || []).map(chip)));
-  }
-  const inMonth = items.filter(c => (c.publishDate || "").slice(0, 7) === `${y}-${pad(mo + 1)}`);
-  const late = inMonth.filter(isLate).length;
-  return [
-    h("div",{class:"page-h"},
-      h("div",{class:"cal-nav"}, h("h2",{}, m.toLocaleDateString("en-US",{month:"long", year:"numeric"})),
-        h("div",{class:"seg"},
-          h("button",{type:"button", "aria-label":"Previous month", onclick:() => { S.month = new Date(y, mo - 1, 1); renderMain(); }},"‹"),
-          h("button",{type:"button", onclick:() => { S.month = firstOfMonth(new Date()); renderMain(); }},"Today"),
-          h("button",{type:"button", "aria-label":"Next month", onclick:() => { S.month = new Date(y, mo + 1, 1); renderMain(); }},"›"))),
-      isAdmin() ? h("div",{class:"row"}, h("button",{class:"btn", type:"button", onclick:openPlanner},"Plan a month"), h("span",{class:"muted small"},"To add a post, click + on its day")) : null),
-    filters(),
-    weekCard(items),
-    h("div",{class:"st-sum"}, ...STATUS.map(([k, l]) => h("span",{class:"st st-" + k}, h("i",{}), `${l} · ${inMonth.filter(c => c.status === k).length}`)),
-      late ? h("span",{class:"st late"}, h("i",{}), `${late} past date, not published`) : null),
-    h("div",{class:"card cal-wrap"}, h("div",{class:"cal"}, cells)),
-    ...upcomingSections(items)
-  ];
-}
 export function itemRow(c){
   return h("button",{class:"item", type:"button", onclick:() => openItem(c.id)},
     h("span",{class:"pf", style:`--c:${BRANDS[c.brand].c}`}, icon(PLATFORMS[c.platform].icon, 16)),
     h("div",{class:"item-b"}, h("div",{class:"t"}, c.title), h("div",{class:"meta"}, `${c.brand} · ${whereText(c)}${c.publishDate ? " · " + fmtShort(c.publishDate) : ""} · ${ownersFor(c).map(firstName).join(", ")}`)),
-    h("div",{class:"when"}, statusPill(c.status), datePill(c)));
+    h("div",{class:"when"}, h("span",{class:"row tight"}, ...c.platforms.map(p => chPill(c, p, true))), datePill(c)));
 }
 function upcomingSections(items){
   const open = items.filter(c => !isDone(c) && c.publishDate).sort((a, b) => a.publishDate.localeCompare(b.publishDate));
@@ -112,141 +181,6 @@ function upcomingSections(items){
       h("div",{class:"card"}, h("div",{class:"card-h"}, h("h3",{}, "Next 7 days"), h("span",{class:"count"}, week.length)), h("div",{class:"list"}, ...(week.length ? week.map(itemRow) : [h("div",{class:"empty"},"Nothing going up this week.")])))),
     later.length ? h("details",{class:"card fold"}, h("summary",{}, `Later · ${later.length}`), h("div",{class:"list"}, ...later.map(itemRow))) : null
   ];
-}
-
-/* ---------- one post ---------- */
-const FILES_HINT = "Drive folder with the drafts and finished files";
-// platforms: Instagram and LinkedIn can go together; a newsletter goes alone
-function platformPicker(start, onchange){
-  let picked = start.slice();
-  const el = h("div",{class:"plat-pick", role:"group", "aria-label":"Platforms"});
-  const paint = () => el.replaceChildren(...Object.entries(PLATFORMS).map(([k, P]) => h("button",{type:"button", class:"fchip", "aria-pressed":String(picked.includes(k)),
-    onclick:() => {
-      if (picked.includes(k)){ if (picked.length > 1) picked = picked.filter(x => x !== k); }
-      else picked = P.alone ? [k] : [...picked.filter(x => !PLATFORMS[x].alone), k];
-      paint(); onchange(picked);
-    }}, icon(P.icon, 14), P.label)));
-  paint();
-  return {el, get value(){ return picked; }};
-}
-// one row per chosen platform: its format (admins pick it when there's a choice) and the link to the post once it's up
-function platformRows(c, idp, canFormat){
-  const fmts = {...c.formats}, urls = {...c.postUrls}, el = h("div",{class:"plat-rows"});
-  const paint = list => el.replaceChildren(...list.map(p => {
-    const P = PLATFORMS[p], fm = fmts[p] = P.formats.includes(fmts[p]) ? fmts[p] : P.formats[0];
-    const fsel = canFormat && P.formats.length > 1 ? select(`${idp}-fm-${p}`, P.formats, fm) : null;
-    if (fsel){ fsel.setAttribute("aria-label", P.label + " format"); fsel.onchange = () => { fmts[p] = fsel.value; }; }
-    const link = input(`${idp}-url-${p}`, urls[p], {type:"url", placeholder:`Link to the ${P.label} post once it's up`, "aria-label":P.label + " post link"});
-    link.oninput = () => { urls[p] = link.value.trim(); };
-    return h("div",{class:"plat-row"}, h("span",{class:"plat-name"}, icon(P.icon, 15), P.label, safeUrl(urls[p]) ? h("span",{class:"plat-up"},"✓ up") : null),
-      fsel || h("span",{class:"plat-fm"}, fm), link);
-  }));
-  paint(c.platforms);
-  return {el, paint, formats:list => Object.fromEntries(list.map(p => [p, fmts[p]])), urls:list => Object.fromEntries(list.map(p => [p, (urls[p] || "").trim()]))};
-}
-function facts(c){
-  return h("dl",{class:"facts"},
-    h("div",{}, h("dt",{},"Date"), h("dd",{}, c.publishDate ? [fmt(c.publishDate), " ", datePill(c)] : "Not scheduled")),
-    h("div",{}, h("dt",{},"Where"), h("dd",{}, `${c.brand} · ${whereText(c)}`)),
-    h("div",{}, h("dt",{},"Owner"), h("dd",{}, ownersFor(c).map(nameOf).join(", "))),
-    h("div",{class:"wide"}, h("dt",{},"Content"), h("dd",{style:"white-space:pre-wrap"}, c.notes || "No brief yet.")),
-    h("div",{class:"wide"}, h("dt",{},"Links"), h("dd",{class:"row tight"}, ...linkBtns(c))));
-}
-// a post keeps its Drive folder (drafts and finished files) and a link to the live post on each platform
-const filesUrl = c => safeUrl(c.driveUrl) || safeUrl(c.finalUrl);
-// big "View on Instagram ↗" buttons for each platform the post is live on (top of the post drawers)
-function liveBtns(c){
-  const live = (c.platforms || []).map(p => [p, safeUrl(c.postUrls?.[p])]).filter(([, u]) => u);
-  return live.length ? h("div",{class:"row tight live-btns"}, ...live.map(([p, u]) => h("a",{class:"btn sm primary", href:u, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `View on ${p} ↗`))) : null;
-}
-function linkBtns(c){
-  const files = filesUrl(c), live = c.platforms.map(p => [p, safeUrl(c.postUrls[p])]).filter(([, u]) => u);
-  if (!files && !live.length) return ["No links yet."];
-  return [files ? h("a",{class:"btn sm", href:files, target:"_blank", rel:"noopener"},"Files ↗") : null,
-    ...live.map(([p, u]) => h("a",{class:"btn sm primary", href:u, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `View on ${p} ↗`))];
-}
-function discussion(c){
-  return h("section",{class:"d-thread"}, h("div",{class:"d-sec"}, h("h3",{},"Discussion")), threadList(c.id), composer(c.id));
-}
-export function openItem(id, day){
-  const raw = id ? S.content.find(x => x.id === id) : null;
-  if (id && !raw) return;
-  const c = normItem(raw || {brand:"FIESTA", platform:"Instagram", format:"Carousel", status:"todo", publishDate:day || ""});
-  if (!isAdmin() && ownersFor(c).includes(S.meId)){ openOwnItem(id, c); return; }
-  if (!isAdmin()){
-    openDrawer(c.title, [h("div",{class:"row"}, brandChip(c.brand), statusPill(c.status)), facts(c), postPreview(c, false), perfSection(c), prepSection(c), discussion(c)]);
-    updateThreads(); return;
-  }
-  const f = {
-    title: input("it-title", c.title, {placeholder:"e.g. Founder Spotlight #3: Maidin"}),
-    brand: select("it-brand", Object.keys(BRANDS), c.brand),
-    publishDate: input("it-pub", c.publishDate, {type:"date"}),
-    notes: textarea("it-notes", c.notes, 4, "What the post says: featured founder, key points, caption draft…"),
-    driveUrl: input("it-drive", c.driveUrl || c.finalUrl, {type:"url", placeholder:FILES_HINT})
-  };
-  const rows = platformRows(c, "it", true);
-  const plats = platformPicker(c.platforms, list => { rows.paint(list); paintOwner(); });
-  let status = c.status;
-  const seg = h("div",{class:"seg status-seg", role:"group", "aria-label":"Progress"}, ...STATUS.map(([k, l]) => h("button",{type:"button", class:"st-" + k, "aria-pressed":String(status === k), onclick:async ev => {
-    status = k; seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget)));
-    if (id){ try{ await db.collection("content").doc(id).update({status:k, ...upAt(raw, k), updatedAt:new Date().toISOString()}); toast(`Marked ${l}.`); }catch(e){ toast(dbErr(e)); } }
-  }}, h("i",{}), l)));
-  const ownerTxt = h("div",{class:"owner-fixed"});
-  const paintOwner = () => { ownerTxt.textContent = ownersFor({platform:plats.value[0], title:f.title.value, type:c.type}).map(nameOf).join(", ") + "  ·  set automatically"; };
-  f.title.addEventListener("input", paintOwner); paintOwner();
-  const msg = h("div",{class:"cmp-status"});
-  openDrawer(id ? "Edit post" : `New post · ${fmt(c.publishDate)}`, [
-    id ? liveBtns(c) : null, id ? postPreview(c, false) : null,
-    h("div",{class:"field full"}, h("span",{class:"lbl"},"Progress"), seg),
-    h("div",{class:"fields"},
-      field("Title", f.title, true), field("Brand", f.brand), id ? field("Date", f.publishDate) : null,
-      h("div",{class:"field full"}, h("span",{class:"lbl"},"Platforms · format and post link for each"), plats.el, rows.el),
-      h("div",{class:"field full"}, h("span",{class:"lbl"},"Owner"), ownerTxt),
-      field("Content brief & caption", f.notes, true), field("Files", f.driveUrl, true)),
-    h("div",{class:"d-actions"}, id ? deleteButton(() => db.collection("content").doc(id).delete()) : h("span",{}),
-      h("button",{class:"btn primary", type:"button", onclick:async () => {
-        const title = f.title.value.trim(); if (!title){ msg.textContent = "Give it a title."; return; }
-        const list = plats.value, formats = rows.formats(list), postUrls = rows.urls(list);
-        const data = {title, brand:f.brand.value, platform:list[0], platforms:list, format:formats[list[0]], formats, publishDate:f.publishDate.value,
-          notes:f.notes.value.trim(), driveUrl:f.driveUrl.value.trim(), postUrls, postUrl:postUrls[list[0]], status,
-          ownerIds:ownersFor({platform:list[0], title, type:c.type}), ...upAt(raw, status), updatedAt:new Date().toISOString()};
-        try{ if (id) await db.collection("content").doc(id).update(data); else await db.collection("content").add({...data, createdAt:data.updatedAt});
-          closeDrawer(); toast(id ? "Saved." : "Added to the calendar."); }catch(e){ msg.textContent = dbErr(e); }
-      }}, id ? "Save changes" : "Add to calendar")), msg,
-    id ? perfSection(c) : null, id ? prepSection(c) : null, id ? discussion(c) : null
-  ]);
-  updateThreads();
-}
-
-// owners (not admins) work on their own posts: progress, brief, files and the post links.
-// Date, platform and owner stay with admins.
-function openOwnItem(id, c){
-  let status = c.status;
-  const seg = h("div",{class:"seg status-seg", role:"group", "aria-label":"Progress"}, ...STATUS.map(([k, l]) => h("button",{type:"button", class:"st-" + k, "aria-pressed":String(status === k), onclick:ev => {
-    status = k; seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget))); }}, h("i",{}), l)));
-  const notes = textarea("ow-notes", c.notes, 4, "What the post says: featured founder, key points, caption draft…");
-  const drive = input("ow-drive", c.driveUrl || c.finalUrl, {type:"url", placeholder:FILES_HINT});
-  const rows = platformRows(c, "ow", false);
-  const msg = h("div",{class:"cmp-status"});
-  openDrawer(c.title, [
-    h("div",{class:"row"}, brandChip(c.brand), h("span",{class:"pill"},"Your post")),
-    id ? liveBtns(c) : null, id ? postPreview(c, false) : null,
-    h("div",{class:"field full"}, h("span",{class:"lbl"},"Progress"), seg),
-    h("dl",{class:"facts"},
-      h("div",{}, h("dt",{},"Date"), h("dd",{}, c.publishDate ? [fmt(c.publishDate), " ", datePill(c)] : "Not scheduled")),
-      h("div",{}, h("dt",{},"Where"), h("dd",{}, `${c.brand} · ${whereText(c)}`)),
-      h("div",{}, h("dt",{},"Owner"), h("dd",{}, ownersFor(c).map(nameOf).join(", ")))),
-    h("div",{class:"fields"}, field("Content brief & caption", notes, true), field("Files", drive, true),
-      h("div",{class:"field full"}, h("span",{class:"lbl"},"Post links"), rows.el)),
-    h("div",{class:"d-actions"}, h("span",{class:"small muted"},"The date is set by an admin."),
-      h("button",{class:"btn primary", type:"button", onclick:async () => {
-        if (realAdmin() && S.preview){ closeDrawer(); toast("Preview: nothing was saved."); return; }
-        try{ await db.collection("content").doc(id).update({status, notes:notes.value.trim(), driveUrl:drive.value.trim(), postUrls:rows.urls(c.platforms), postUrl:rows.urls(c.platforms)[c.platform], ...upAt(S.content.find(x => x.id === id), status), updatedAt:new Date().toISOString()});
-          closeDrawer(); toast("Saved."); }catch(e){ msg.textContent = dbErr(e); }
-      }},"Save")), msg,
-    perfSection(c), prepSection(c), discussion(c)
-  ]);
-  updateThreads();
 }
 
 /* ---------- plan a month ---------- */
