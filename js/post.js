@@ -236,12 +236,13 @@ export function openItem(id, channel){
   const tabs = c.platforms.length > 1 ? h("div",{class:"row tight pm-tabs"}, ...c.platforms.map(q => h("button",{class:"btn sm pm-tab" + (q === p ? " active" : ""), type:"button", onclick:() => reopen(q)},
     icon(PLATFORMS[q].icon, 13), q, " ", badge(q, chOf(c, q).state)))) : null;
   const head = h("div",{class:"spread"}, h("h3",{}, p), badge(p, x.state));
+  const name = isAdmin() ? h("span",{class:"pm-name"}, c.title, h("button",{class:"icon-btn ghost pm-edit", type:"button", "aria-label":"Rename the post", title:"Name, category, who's featured", onclick:() => openSettings(id)}, "✎")) : c.title;
   const menu = [isAdmin() ? ["Post settings", () => openSettings(id)] : null, ["Discussion & numbers", () => openExtras(id)],
     isAdmin() ? ["Delete post", () => deletePost(id), true] : null];
 
   if (!showForm){
     const when = x.date ? (x.state === "published" ? `${p === "Newsletter" ? "Sent" : "Published"} · ${fmt(x.date)}` : `${fmt(x.date)}${x.time ? " · " + timeText(x.time, x.tz) : ""}`) : "No date yet";
-    modal(c.title, [h("div",{class:"pm-detail"}, leftBox, h("div",{class:"pm-fields"}, tabs, head,
+    modal(name, [h("div",{class:"pm-detail"}, leftBox, h("div",{class:"pm-fields"}, tabs, head,
       h("p",{class:"sub"}, when), x.caption ? h("p",{class:"pm-cap"}, x.caption) : h("p",{class:"muted small"},"No caption saved."),
       x.link ? h("a",{class:"btn sm", href:x.link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 13), `View on ${p} ↗`) : null,
       ))],
@@ -357,7 +358,7 @@ export function openItem(id, channel){
     safeUrl((media.find(m => m.kind === "video") || media[0] || {}).url) ? h("a",{class:"btn sm", href:safeUrl((media.find(m => m.kind === "video") || media[0]).url), target:"_blank", rel:"noopener"},"Open in Drive ↗") : null,
     (x.tags || []).length ? h("button",{class:"btn sm", type:"button", onclick:() => copy(x.tags.map(t => "@" + t).join(" "), "Usernames")},"Copy tags") : null) : null;
 
-  modal(c.title, [h("div",{class:"pm-detail"},
+  modal(name, [h("div",{class:"pm-detail"},
     leftBox,
     h("div",{class:"pm-fields"}, tabs, head,
       h("div",{class:"pm-l"}, h("span",{class:"pm-lt"}, "Photos & videos", c.platforms.length > 1 ? h("small",{}," · shared by every channel") : null), ff.el),
@@ -435,27 +436,55 @@ function channelChecks(start){
 const channelProblem = list => !list.length ? "Choose at least one channel." : list.includes("Newsletter") && list.length > 1 ? "A newsletter goes on its own card." : "";
 function openSettings(id){
   const raw = S.content.find(x => x.id === id), c = normItem(raw);
-  const title = input("ps-title", c.title), brand = select("ps-brand", Object.keys(BRANDS), c.brand);
+  const tf = titleFields(c), brand = select("ps-brand", Object.keys(BRANDS), c.brand);
   const chans = channelChecks(c.platforms), notes = textarea("ps-notes", c.notes, 3, "Who's featured, key points");
   const err = h("p",{class:"small pm-hint", role:"alert"});
   const del = h("button",{class:"btn danger", type:"button", onclick:() => deletePost(id)},"Delete");
-  modal("Post settings", [h("div",{class:"pm-fields"}, lbl("Post title", title), lbl("Brand", brand), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el),
+  modal("Post settings", [h("div",{class:"pm-fields"}, tf.el, lbl("Brand", brand), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el),
     lbl("Brief", notes), err)],
     [del, h("span",{class:"grow"}), h("button",{class:"btn", type:"button", onclick:() => openItem(id)},"Back"),
       h("button",{class:"btn primary", type:"button", onclick:async () => {
-        const t = title.value.trim(), list = chans.value, pr = !t ? "Add a title." : channelProblem(list);
+        const t = tf.title(), list = chans.value, pr = !t ? "Add a name." : channelProblem(list);
         if (pr){ err.textContent = pr; return; }
         const formats = Object.fromEntries(list.map(q => [q, c.formats[q] || PLATFORMS[q].formats[0]]));
-        try{ await saveCard(id, {title:t, brand:brand.value, platforms:list, platform:list[0], formats, format:formats[list[0]], notes:notes.value.trim(),
+        try{ await saveCard(id, {...tf.data(), title:t, brand:brand.value, platforms:list, platform:list[0], formats, format:formats[list[0]], notes:notes.value.trim(),
           ownerIds:ownersFor({platform:list[0], title:t, type:c.type})}); toast("Saved."); openItem(id); }catch(e){ err.textContent = dbErr(e); }
       }},"Save")]);
 }
 
+/* ---------- the post's name ---------- */
+// Category, who's featured and their company make the name ("Founder Spotlight · Anitej Ramesh · Northstar Govern").
+// The name is only for the hub and the Sheet; Instagram never sees it. Typing your own name stops the automatic one.
+// A category also fills the content pillar for Analytics when the post doesn't have one yet.
+const CATS = [["Founder Spotlight","Founder story"],["Founder Win","Founder win"],["Community Spotlight","Community spotlight"],
+  ["Event Recap","Event highlight"],["Event Promo","Event promotion"],["Announcement",""],["Other",""]];
+function titleFields(c){
+  const cat = select("tf-cat", [["","Choose…"], ...CATS.map(([k]) => [k, k])], c.category || "");
+  const founder = input("tf-founder", c.founder || "", {placeholder:"e.g. Anitej Ramesh"});
+  const company = input("tf-company", c.company || "", {placeholder:"e.g. Northstar Govern"});
+  const title = input("tf-title", c.title || "", {placeholder:"Made from the boxes above, or type your own"});
+  const make = () => [cat.value, founder.value.trim(), company.value.trim()].filter(Boolean).join(" · ");
+  let auto = !c.title || c.title === make();
+  const upd = () => { if (auto) title.value = make(); };
+  [cat, founder, company].forEach(el => el.addEventListener("input", upd));
+  cat.addEventListener("change", upd);
+  title.addEventListener("input", () => { auto = !title.value.trim() || title.value === make(); });
+  const el = h("div",{class:"pm-fields"},
+    lbl("Category", cat),
+    h("div",{class:"pm-pair"}, lbl("Founder / who's featured", founder), lbl("Company", company)),
+    lbl("Post name", title, h("small",{}," · only in the hub and the Sheet, not on Instagram")));
+  const data = () => {
+    const pillar = (CATS.find(([k]) => k === cat.value) || [])[1];
+    return {category:cat.value, founder:founder.value.trim(), company:company.value.trim(), ...(pillar && !c.pillar ? {pillar} : {})};
+  };
+  return {el, title:() => title.value.trim(), data, focus:() => cat.focus(), onEnter:fn => title.addEventListener("keydown", ev => { if (ev.key === "Enter") fn(); })};
+}
+
 /* ---------- making Planned cards ---------- */
-export async function addPlanned({title, brand, platforms, date}){
+export async function addPlanned({title, brand, platforms, date, extra}){
   const now = new Date().toISOString(), formats = Object.fromEntries(platforms.map(p => [p, PLATFORMS[p].formats[0]]));
   const ref = await db.collection("content").add({title, brand:brand || "FIESTA", platform:platforms[0], platforms, format:formats[platforms[0]], formats,
-    publishDate:date, status:"todo", ownerIds:ownersFor({platform:platforms[0], title}), notes:"", driveUrl:"", postUrl:"", postUrls:{}, createdAt:now, updatedAt:now});
+    publishDate:date, status:"todo", ownerIds:ownersFor({platform:platforms[0], title}), notes:"", driveUrl:"", postUrl:"", postUrls:{}, createdAt:now, updatedAt:now, ...(extra || {})});
   return ref.id;
 }
 // after saving, move to the period of the new post but stay in the view you were using
@@ -463,28 +492,28 @@ const showWeekOf = d => { S.calDay = d; S.month = new Date(parse(d).getFullYear(
 
 // a title, a date and the channels make the card; Continue opens it right away for the files, caption and time
 export function openNewPost(day){
-  const title = input("np-title", "", {placeholder:"e.g. Founder Spotlight #3: Maidin"});
+  const tf = titleFields({});
   const date = input("np-date", day || today(), {type:"date"}), chans = channelChecks(["Instagram"]);
   const err = h("p",{class:"small pm-hint", role:"alert"});
   // Continue: the card is made and opens straight away for the photos, caption and time. "Just save the plan" stops here.
   const go = async compose => {
-    const t = title.value.trim(), list = chans.value, pr = !t ? "Add a title." : !date.value ? "Pick a date." : channelProblem(list);
+    const t = tf.title(), list = chans.value, pr = !t ? "Add a name (or pick a category and who's featured)." : !date.value ? "Pick a date." : channelProblem(list);
     if (pr){ err.textContent = pr; return; }
     try{
-      const id = await addPlanned({title:t, brand:/foundhers|herald/i.test(t) ? "FoundHERs" : "FIESTA", platforms:list, date:date.value});
+      const id = await addPlanned({title:t, brand:/foundhers|herald/i.test(t) ? "FoundHERs" : "FIESTA", platforms:list, date:date.value, extra:tf.data()});
       showWeekOf(date.value);
       if (!compose){ closeModal(); toast("Plan saved."); return; }
       for (let i = 0; i < 40 && !S.content.some(x => x.id === id); i++) await new Promise(r => setTimeout(r, 100));
       openItem(id);
     }catch(e){ err.textContent = dbErr(e); }
   };
-  title.addEventListener("keydown", ev => { if (ev.key === "Enter") go(true); });
-  modal("New post", [h("p",{class:"sub"},"Choose a date, topic and channels."),
-    h("div",{class:"pm-fields"}, lbl("Post title", title), lbl("Date", date), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el), err)],
+  tf.onEnter(() => go(true));
+  modal("New post", [h("p",{class:"sub"},"What it is, when, and where it goes."),
+    h("div",{class:"pm-fields"}, tf.el, lbl("Date", date), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el), err)],
     [h("button",{class:"link", type:"button", onclick:() => openNewEvent(date.value)},"Add an event instead"), h("span",{class:"grow"}),
       h("button",{class:"btn", type:"button", onclick:() => go(false)},"Just save the plan"),
       h("button",{class:"btn primary", type:"button", onclick:() => go(true)},"Continue: photos & caption →")]);
-  setTimeout(() => title.focus(), 30);
+  setTimeout(() => tf.focus(), 30);
 }
 
 /* ---------- events (FIESTA, FoundHERs, one-off ones like the holiday party) ---------- */
