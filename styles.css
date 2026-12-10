@@ -1258,3 +1258,26 @@ html{overflow-x:hidden}
 .sh-tbl tr.need td.sh-post{box-shadow:inset 3px 0 0 #f5b700}
 .sh-tbl td.need{background:color-mix(in srgb, #f5b700 30%, var(--surface)); box-shadow:inset 0 0 0 2px #e0a800}
 .hm-bottom > .card{height:100%; box-sizing:border-box}
+
+/* This week, calmer: no box in a box in a box. Days are columns split by thin lines; posts are plain lines that tint on hover */
+.wa{gap:0}
+.wa-day{background:none; border-radius:0; padding:4px 10px 6px; min-height:140px; border-left:1px solid var(--line)}
+.wa-day:first-child{border-left:0}
+.wa-day.today{background:none; box-shadow:none}
+.wa-day.today .wa-n{background:var(--accent); color:var(--accent-ink); border-radius:999px; min-width:26px; height:26px; display:inline-grid; place-items:center; padding:0 6px; font-size:15px}
+.wa-day.today .wa-d{color:var(--accent)}
+.wa-day.today .wa-today{display:none}
+.wa-day.past{opacity:.6}
+.wa-h{align-items:center; padding:2px 0 4px}
+.wa-items{gap:2px}
+.wa-post{background:none; padding:6px 6px; margin:0 -6px; border-radius:8px; gap:2px}
+.wa-post:hover{background:var(--sunken); box-shadow:none}
+.wa-post.nl, .wa-post.late{box-shadow:none}
+.wa-post.late .wa-t{color:var(--bad)}
+.wa-t{font-weight:600}
+.wa-ev{background:color-mix(in srgb, var(--c, var(--muted)) 14%, transparent); color:var(--c, var(--ink)); font-weight:700}
+.wa-ev.meet{background:color-mix(in srgb, #4a5a8a 13%, transparent); color:#4a5a8a}
+.wa-empty{color:color-mix(in srgb, var(--muted) 55%, transparent); font-size:12px}
+.week-card{padding:16px 10px}
+@media (max-width:1100px) and (min-width:761px){ .wa-day:nth-child(4n+1){border-left:0} .wa-day:nth-child(n+5){border-top:1px solid var(--line); padding-top:10px} }
+@media (max-width:760px){ .wa-day{border-left:0; border-top:1px solid var(--line); padding:8px 4px} .wa-day:first-child{border-top:0} .wa-day.today .wa-today{display:inline}}
