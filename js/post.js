@@ -27,12 +27,11 @@ export const timeText = (t, tz) => { if (!t) return ""; const [hh, mm] = t.split
 
 export const badge = (p, state) => h("span",{class:"cs cs-" + state}, chLabel(p, state));
 // the post's picture: the reel cover or the first file; an empty square when there are no files yet
-// the first file, or the channel's icon until there is one. A post that's up on Instagram shows the real post's
-// picture first; if a picture can't load (an expired Instagram link, a Drive file the viewer can't open), the next one is tried
+// the picture from Instagram (the sync saves it), else the first Drive file, else the channel's icon;
+// if a picture can't load (an expired Instagram link, a Drive file the viewer can't open), the next one is tried
 export function thumb(c, cls, p){
   const ch = p || c.platforms[0], drive = (c.cover && {id:driveId(c.cover), url:c.cover}) || (c.media || [])[0];
-  const up = ch === "Instagram" && chOf(c, "Instagram").state === "published";
-  const list = (up ? [c.igThumb, thumbOf(drive)] : [thumbOf(drive), c.igThumb]).filter(Boolean);
+  const list = [c.igThumb, thumbOf(drive)].filter(Boolean);   // Instagram's picture first, the Drive file only before it's up
   const ph = () => h("span",{class:"th-ph ph-" + ch, "aria-hidden":"true"}, icon(PLATFORMS[ch].icon, cls === "md" ? 22 : cls === "xs" ? 11 : 16));
   const box = h("span",{class:"th " + (cls || "")});
   const tryAt = i => {
