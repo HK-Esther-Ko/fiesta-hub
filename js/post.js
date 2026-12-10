@@ -303,8 +303,45 @@ export function openNewPost(day){
   title.addEventListener("keydown", ev => { if (ev.key === "Enter") go(); });
   modal("New post", [h("p",{class:"sub"},"Choose a date, topic and channels."),
     h("div",{class:"pm-fields"}, lbl("Post title", title), lbl("Date", date), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el), err)],
-    [h("button",{class:"btn primary", type:"button", onclick:go},"Save plan")]);
+    [h("button",{class:"link", type:"button", onclick:() => openNewEvent(date.value)},"Add an event instead"), h("span",{class:"grow"}),
+      h("button",{class:"btn primary", type:"button", onclick:go},"Save plan")]);
   setTimeout(() => title.focus(), 30);
+}
+
+/* ---------- events (FIESTA, FoundHERs, one-off ones like the holiday party) ---------- */
+// a monthly event can move to another day or be skipped for that month; a one-off event can be edited or deleted
+export function openEvent(ev){
+  if (!isAdmin()){ toast(`${ev.name} · ${fmt(ev.date)}`); return; }
+  const name = input("ev-name", ev.name, ev.recurring ? {disabled:true} : {}), date = input("ev-date", ev.date, {type:"date"});
+  const err = h("p",{class:"small pm-hint", role:"alert"});
+  const own = (S.events.find(e => e.id === ev.id) || {});
+  const write = async (data, note) => { try{ await db.collection("events").doc(ev.id).set(data); closeModal(); toast(note); }catch(e){ err.textContent = dbErr(e); } };
+  const keep = ev.recurring ? {...own, seriesId:ev.seriesId} : {...own};
+  let sure = false;
+  const drop = h("button",{class:"btn danger", type:"button", onclick:async () => {
+    if (ev.recurring){ await write({...keep, date:ev.date, cancelled:true}, `No ${ev.name} in ${parse(ev.date).toLocaleDateString("en-US",{month:"long"})}.`); return; }
+    if (!sure){ sure = true; drop.textContent = "Click again to delete"; return; }
+    try{ await db.collection("events").doc(ev.id).delete(); closeModal(); toast("Event deleted."); }catch(e){ err.textContent = dbErr(e); }
+  }}, ev.recurring ? "No event this month" : "Delete event");
+  modal(ev.name, [ev.recurring ? h("p",{class:"sub"},"Happens every month. Changes here only affect this month.") : null,
+    h("div",{class:"pm-fields"}, lbl("Event", name), lbl("Date", date), err)],
+    [drop, h("span",{class:"grow"}), h("button",{class:"btn primary", type:"button", onclick:() => {
+      if (!date.value){ err.textContent = "Pick a date."; return; }
+      if (!ev.recurring && !name.value.trim()){ err.textContent = "Add a name."; return; }
+      write(ev.recurring ? {...keep, date:date.value, cancelled:false} : {...keep, name:name.value.trim(), date:date.value, brand:own.brand || ev.brand || "FIESTA"}, "Event saved.");
+    }},"Save")]);
+}
+export function openNewEvent(day){
+  const name = input("ev-name", "", {placeholder:"e.g. Holiday party"}), date = input("ev-date", day || today(), {type:"date"});
+  const brand = select("ev-brand", Object.keys(BRANDS), "FIESTA"), err = h("p",{class:"small pm-hint", role:"alert"});
+  const go = async () => {
+    if (!name.value.trim() || !date.value){ err.textContent = "Add a name and a date."; return; }
+    try{ await db.collection("events").add({name:name.value.trim(), date:date.value, brand:brand.value, createdAt:new Date().toISOString()}); closeModal(); toast("Event added."); showWeekOf(date.value); }
+    catch(e){ err.textContent = dbErr(e); }
+  };
+  modal("New event", [h("div",{class:"pm-fields"}, lbl("Event", name), lbl("Date", date), lbl("Brand", brand), err)],
+    [h("button",{class:"btn primary", type:"button", onclick:go},"Add event")]);
+  setTimeout(() => name.focus(), 30);
 }
 
 // newsletters that always go out on the same days: FIESTA FOCUS on the 2nd and 4th Tuesday, FoundHERs HERald on the 1st Friday

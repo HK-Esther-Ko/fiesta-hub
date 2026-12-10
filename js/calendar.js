@@ -5,7 +5,7 @@ import { S, h, icon, isAdmin, registerView, renderMain, setView, ymd, parse, tod
   allEvents, meetingsBetween, nameOf, firstName, teamById, toast, dbErr, openDrawer, closeDrawer, field, input, select, db,
   chOf, chLabel } from "./core.js";
 import { openMeeting } from "./meeting.js";
-import { openItem, openNewPost, openPlanWeek, badge, thumb, timeText, mondayOf } from "./post.js";
+import { openItem, openNewPost, openPlanWeek, openEvent, badge, thumb, timeText, mondayOf } from "./post.js";
 export { openItem };
 
 // one entry per post per channel, on that channel's date
@@ -32,7 +32,7 @@ function monthView(list){
       ...list.filter(e => e.x.date === d).sort(byTime).map(e => h("button",{class:"mc", type:"button", title:`${e.c.title} · ${e.p} · ${chLabel(e.p, e.x.state)}`, onclick:() => openItem(e.c.id, e.p)},
         thumb(e.c, "xs", e.p), h("span",{class:"mc-t"}, e.c.title), h("span",{class:"cs-dot cs-" + e.x.state, title:chLabel(e.p, e.x.state)}))),
       meet.has(d) ? h("button",{class:"link small mcal-note", type:"button", onclick:() => openMeeting(d)}, "Team meeting") : null,
-      ...evs.filter(e => e.date === d).map(e => h("span",{class:"small muted mcal-note"}, e.name)))));
+      ...evs.filter(e => e.date === d).map(e => h("button",{class:"link small mcal-note mcal-ev", type:"button", onclick:() => openEvent(e)}, e.name)))));
 }
 
 /* ---------- Week / List ---------- */
@@ -42,7 +42,7 @@ function listView(list){
   return h("div",{class:"card lv"}, ...days.map(d => {
     const rows = list.filter(e => e.x.date === d).sort(byTime);
     const notes = [meet.has(d) ? h("button",{class:"lv-note link", type:"button", onclick:() => openMeeting(d)}, `${S.meetCfg?.time ? S.meetCfg.time + " · " : ""}Team meeting`) : null,
-      ...evs.filter(e => e.date === d).map(e => h("div",{class:"lv-note"}, "Event · " + e.name))].filter(Boolean);
+      ...evs.filter(e => e.date === d).map(e => h("button",{class:"lv-note link", type:"button", onclick:() => openEvent(e)}, "Event · " + e.name))].filter(Boolean);
     return h("section",{class:"lv-day" + (d === today() ? " today" : "")},
       h("div",{class:"lv-h"}, h("h4",{}, parse(d).toLocaleDateString("en-US",{weekday:"long", month:"short", day:"numeric"})),
         isAdmin() ? h("button",{class:"link lv-add", type:"button", onclick:() => openNewPost(d)},"+ Add post") : null),
