@@ -40,11 +40,20 @@ const openGroups = new Set([S.view]);
 /* ---------- shell ---------- */
 document.querySelectorAll("[data-icon]").forEach(el => el.replaceWith(icon(el.dataset.icon)));
 const closeMobileNav = () => document.body.classList.remove("nav-open");
+// the side menu folds to icons on a computer; the choice is remembered on this browser
+const sideToggle = document.getElementById("side-toggle");
+const setMini = on => {
+  document.body.classList.toggle("side-mini", on);
+  sideToggle.setAttribute("aria-label", on ? "Expand menu" : "Collapse menu"); sideToggle.title = on ? "Expand menu" : "Collapse menu";
+  try{ localStorage.setItem("hub.sideMini", on ? "1" : ""); }catch(e){}
+};
+setMini((() => { try{ return localStorage.getItem("hub.sideMini") === "1"; }catch(e){ return false; } })());
+sideToggle.onclick = () => setMini(!document.body.classList.contains("side-mini"));
 function navItem([k, l, kids]){
   const children = kids ? kids() : [];
   const active = S.view === k, open = children.length > 1 && openGroups.has(k);
   const btn = h("button",{class:"nav-item" + (children.length > 1 ? " has-kids" : "") + (open ? " open" : ""), type:"button", "aria-current":active ? "page" : null,
-    "aria-expanded":children.length > 1 ? String(open) : null,
+    "aria-expanded":children.length > 1 ? String(open) : null, title:l,
     onclick:() => { if (k === "sops") S.sopOpen = ""; if (children.length > 1){ if (active && open) openGroups.delete(k); else openGroups.add(k); } if (!active || !children.length){ setView(k); closeMobileNav(); } else renderNav(); }},
     icon(k === "access" ? "access" : k), h("span",{class:"nav-l"}, l), children.length > 1 ? h("span",{class:"chev", "aria-hidden":"true"}, "▾") : null);
   if (!open) return btn;
