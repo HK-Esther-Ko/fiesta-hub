@@ -1330,3 +1330,28 @@ html{overflow-x:hidden}
 .hm-ch-i:hover{background:color-mix(in srgb, var(--c) 20%, transparent); transform:translateY(-1px)}
 .hm-ch-i:focus-visible{outline:2px solid var(--c); outline-offset:2px}
 .hm-ns{padding-bottom:16px}
+
+/* ===== One card level, no box inside a box (Esther's rule + HIG "group with space, keep boxes small") ===== */
+/* Calendar month: posts are plain lines in the day, tinted on hover; events and meetings keep their colour bar */
+.mc{border:0; background:none; padding:3px 4px; margin:0 -4px; width:calc(100% + 8px); border-radius:6px}
+.mc:hover{border-color:transparent; background:var(--sunken)}
+/* Home lists: the channel icon sits on its own, no tinted square behind it */
+.item .pf, .rq .pf{background:none; width:22px}
+/* Team org chart: people as plain rows (avatar + name), no card per person */
+.oc-node{background:none; border:0; border-radius:10px; padding:6px 8px}
+.oc-node:hover{background:var(--sunken)}
+.oc-node.open{border:0; opacity:.7}
+.oc-col{gap:2px}
+/* How we work: the stage details sit beside the wheel, separated by a line, not a grey box */
+.w-detail{background:none; border-radius:0; padding:4px 0 4px 24px; border-left:1px solid var(--line)}
+/* Fixed dates mini calendar: numbers on the page, tags under them; no box per day */
+.ms{gap:0 2px}
+.ms-day{background:none; border-radius:0; border-top:1px solid var(--line); min-height:44px; padding:5px 2px}
+.ms-day.today{box-shadow:none} .ms-day.today .ms-n{color:var(--accent-ink); background:var(--accent); border-radius:999px; padding:0 5px; align-self:flex-start}
+.ms-blank{border-top:1px solid var(--line)}
+/* Access: what each level can do, as two plain columns of text */
+.levels .card.level{background:none; box-shadow:none; border:0; padding:0 4px; border-left:2px solid var(--line); padding-left:14px; border-radius:0}
+/* Analytics: "add numbers" is a quiet line with an accent mark, not a framed box */
+.db-todo{background:none; box-shadow:none; padding:4px 2px 4px 14px; border-radius:0; border-left:3px solid var(--accent)}
+.db-todo:hover{box-shadow:none} .db-todo:hover b{color:var(--accent)}
+@media (max-width:900px){ .w-detail{border-left:0; border-top:1px solid var(--line); padding:16px 0 0} }
