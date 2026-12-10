@@ -23,7 +23,7 @@ import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert } f
 const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({behavior:"smooth", block:"start"}), 60);
 const NAV = [
   ["home","Home"],
-  ["calendar","Calendar", () => [["month","Month"],["week","Week"],["list","List"]].map(([k, l]) => [k, l, () => calView() === k, () => { S.calView = k; if (k !== "month" && !S.calDay) S.calDay = today(); }])],
+  ["calendar","Calendar", () => [["month","Month"],["list","Week / List"],["grid","Instagram Grid"]].map(([k, l]) => [k, l, () => calView() === k, () => { S.calView = k; }])],
   ["requests","Requests", () => [["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) => [k, l, () => (S.reqFilter || "all") === k, () => { S.reqFilter = k; }])],
   ["analytics","Analytics", () => [["dashboard","Dashboard"],["sheet","Sheet"],["picks","Newsletter"],["monthly","Monthly"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
