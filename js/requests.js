@@ -34,68 +34,89 @@ export function taskRow(t, showOwner){
       h("div",{class:"meta"}, [showOwner ? ownerNames(t) : (others.length && isMyTask(t) ? `with ${others.map(nameOf).join(", ")}` : null), from, post ? `for ${post.title}` : null].filter(Boolean).join(" · "))),
     h("div",{class:"when"}, duePill(t)));
 }
-function reqCard(t){
-  const post = t.postId ? S.content.find(c => c.id === t.postId) : null, st = reqStatus(t);
-  const next = st === "todo" ? ["doing","Start"] : st === "doing" ? ["done","Done"] : ["todo","Reopen"];
-  return h("article",{class:"req"},
-    h("button",{class:"req-open", type:"button", onclick:() => openTask(t.id)},
-      h("div",{class:"req-top"}, t.priority ? h("span",{class:"prio p-" + t.priority.toLowerCase()}, t.priority) : null, duePill(t)),
-      h("div",{class:"req-t"}, t.text),
-      post ? h("div",{class:"req-for"}, brandChip(normItem(post).brand), `for ${post.title}`) : null),
-    h("div",{class:"req-foot"},
-      h("span",{class:"row tight"}, faces(t), h("span",{class:"small"}, ownerNames(t))),
-      canEditTask(t) ? h("button",{class:"link", type:"button", onclick:() => setStatus(t, next[0])}, next[1]) : null));
+// tell the people a request went to (the email hook if it's set up, otherwise a pre-filled email when asked)
+function notify(to, data, openMail){
+  if (!to.length) return;
+  const p = S.content.find(c => c.id === data.postId);
+  const subject = `${nameOf(S.meId)} needs: ${data.text}`;
+  const body = [`${nameOf(S.meId)} sent you a request on FIESTA Media Team.`, "", data.text,
+    ...[data.due && "Due: " + fmt(data.due), "Priority: " + (data.priority || "Medium"), p && "For: " + p.title, data.link && "Link: " + data.link].filter(Boolean),
+    ...(data.notes ? ["", data.notes] : []), "", "Open it: " + HUB_URL].join("\n");
+  if (!emailHook(EMAIL_HOOK, to, subject, body) && openMail) sendEmail(to, subject, body);
 }
-// one row per person, top to bottom: a long progress bar of their extra asks, with the open ones listed under it
-function peopleBoard(list){
-  const since = ymd(addDays(parse(today()), -30)), byPrio = (a, b) => PRIORITIES.indexOf(a.priority || "Medium") - PRIORITIES.indexOf(b.priority || "Medium") || byDue(a, b);
-  // people with the most open asks rise to the top; ties keep the usual team order
-  const openOf = p => list.filter(t => !t.done && taskOwners(t).includes(p.id)).length;
-  const people = teamSorted().filter(p => p.group === "media" || list.some(t => taskOwners(t).includes(p.id))).sort((a, b) => openOf(b) - openOf(a));
-  if (!people.length) return h("div",{class:"card empty"},"No one on the team yet.");
-  const key = (k, l) => h("span",{class:"st"}, h("i",{class:"kdot k-" + k}), l);
-  return h("section",{class:"card pl"},
-    h("div",{class:"pl-head"}, h("span",{class:"lbl"},"Person"), h("div",{class:"pl-key"}, key("done","Done (30 days)"), key("doing","In progress"), key("todo","To do")), h("span",{})),
-    ...people.map(p => {
-      const theirs = list.filter(t => taskOwners(t).includes(p.id));
-      const open = theirs.filter(t => !t.done).sort((a, b) => (reqStatus(a) === "doing" ? 0 : 1) - (reqStatus(b) === "doing" ? 0 : 1) || byPrio(a, b));
-      const doing = open.filter(t => reqStatus(t) === "doing").length, todo = open.length - doing;
-      const done = theirs.filter(t => t.done && (t.doneAt || "") >= since).length, total = open.length + done;
-      // each segment carries its own count, so the bar reads without the legend
-      const seg = (n, k) => n ? h("span",{class:"pl-seg k-" + k, style:`flex:${n}`}, n) : null;
-      return h("div",{class:"pl-row" + (p.id === S.meId ? " me" : "")},
-        h("div",{class:"pl-who"}, avatar(p, "md"), h("div",{}, h("b",{}, p.name), h("div",{class:"small muted"}, p.role || "Team"))),
-        h("div",{class:"pl-main"},
-          h("div",{class:"pl-track"},
-            h("div",{class:"pl-bar", role:"img", "aria-label":`${done} done, ${doing} in progress, ${todo} to do`},
-              total ? [seg(done, "done"), seg(doing, "doing"), seg(todo, "todo")] : h("span",{class:"pl-none"},"No extra requests")),
-            h("span",{class:"pl-sum"}, total ? `${done}/${total} done` : "")),
-          open.length ? h("div",{class:"pl-tasks"}, ...open.map(t => h("button",{class:"pl-t", type:"button", onclick:() => openTask(t.id)},
-            h("i",{class:"kdot k-" + reqStatus(t)}), h("span",{}, t.text), duePill(t)))) : null),
-        isAdmin() ? h("button",{class:"link pl-add", type:"button", onclick:() => openTask(null, {ownerIds:[p.id]})}, `+ Ask ${p.name.split(/\s+/)[0]}`) : h("span",{}));
-    }));
+
+/* ---------- the page: one line to ask, then a to-do list grouped by when it's due ---------- */
+const TABS = [["mine","For me"],["asked","I asked"],["all","Everyone"]];
+const reqTab = () => TABS.some(([k]) => k === S.reqFilter) ? S.reqFilter : "mine";
+// type it, pick who and when, press Enter: no form to fill
+function quickAdd(){
+  const text = h("input",{class:"qa-text", placeholder:isAdmin() ? "Ask for something… e.g. Newsletter cover image" : "Add a task for yourself…", "aria-label":"What's needed"});
+  const team = teamSorted();
+  const who = isAdmin() ? h("select",{class:"qa-sel", "aria-label":"Who's on it"}, h("option",{value:""},"👤 Who?"), ...team.map(m => h("option",{value:m.id}, m.name))) : null;
+  if (who && S.reqWho) who.value = S.reqWho;
+  const due = h("input",{class:"qa-date", type:"date", "aria-label":"Due"});
+  const go = async () => {
+    const t = text.value.trim();
+    if (!t){ text.focus(); return; }
+    const ownerIds = who ? (who.value ? [who.value] : []) : [S.meId];
+    if (!ownerIds.length){ who.focus(); toast("Pick who it's for."); return; }
+    const data = {text:t, ownerIds, ownerId:ownerIds[0], due:due.value, priority:"Medium", status:"todo", done:false, postId:"", link:"", notes:""};
+    try{
+      await db.collection("tasks").add({...data, createdBy:S.meId || "", createdAt:new Date().toISOString()});
+      const to = ownerIds.filter(x => x !== S.meId);
+      notify(to, data, false);
+      toast(to.length ? `Sent to ${to.map(nameOf).join(", ")}.` : "Added.");
+      text.value = ""; due.value = ""; text.focus();
+    }catch(e){ toast(dbErr(e)); }
+  };
+  text.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.isComposing){ ev.preventDefault(); go(); } });
+  return h("div",{class:"qa"}, h("span",{class:"qa-plus", "aria-hidden":"true"},"+"), text, who, due,
+    h("button",{class:"btn primary sm", type:"button", onclick:go}, isAdmin() ? "Ask" : "Add"),
+    h("button",{class:"link qa-more", type:"button", title:"Priority, a post, a link, details", onclick:() => openTask(null, {text:text.value.trim(), due:due.value, ownerIds:who && who.value ? [who.value] : []})},"More…"));
+}
+// one line: tick it off, open it, see who and when
+function reqRow(t, showWho){
+  const st = reqStatus(t), post = t.postId ? S.content.find(c => c.id === t.postId) : null;
+  const cb = h("input",{type:"checkbox", class:"check", "aria-label":"Done: " + t.text, disabled:!canEditTask(t)}); cb.checked = !!t.done;
+  cb.onchange = () => setStatus(t, cb.checked ? "done" : "todo");
+  const from = t.createdBy && !taskOwners(t).includes(t.createdBy) ? `from ${nameOf(t.createdBy)}` : null;
+  return h("div",{class:"rq" + (t.done ? " done" : "") + (st === "doing" ? " doing" : "")}, cb,
+    h("button",{class:"rq-open", type:"button", onclick:() => openTask(t.id)},
+      h("span",{class:"rq-t"}, t.text, t.priority === "High" && !t.done ? h("span",{class:"rq-hi", title:"High priority"},"!") : null),
+      h("span",{class:"rq-m"}, [post ? `▸ ${post.title}` : null, from].filter(Boolean).join(" · "))),
+    st === "doing" ? h("span",{class:"rq-doing"},"In progress")
+      : !t.done && canEditTask(t) ? h("button",{class:"rq-start", type:"button", onclick:() => setStatus(t, "doing")},"Start") : h("span",{}),
+    showWho ? faces(t) : h("span",{}),
+    h("span",{class:"rq-when"}, duePill(t)));
 }
 function viewRequests(){
-  const f = ["all","mine","asked"].includes(S.reqFilter) ? S.reqFilter : "all";
-  const mode = S.reqView === "status" ? "status" : "people";
-  const list = S.tasks.filter(t => f === "all" || (f === "mine" ? isMyTask(t) : t.createdBy === S.meId && !isMyTask(t)));
-  const cols = REQ_COLS.map(([k, l]) => {
-    let items = list.filter(t => reqStatus(t) === k);
-    const count = items.length;
-    items = k === "done" ? items.sort((a, b) => (b.doneAt || "").localeCompare(a.doneAt || "")).slice(0, 12)
-      : items.sort((a, b) => PRIORITIES.indexOf(a.priority || "Medium") - PRIORITIES.indexOf(b.priority || "Medium") || byDue(a, b));
-    return h("section",{class:"kcol"}, h("div",{class:"kcol-h"}, h("i",{class:"kdot k-" + k}), h("h3",{}, l), h("span",{class:"count"}, count)),
-      ...(items.length ? items.map(reqCard) : [h("div",{class:"empty"}, k === "todo" ? "Nothing waiting." : k === "doing" ? "Nothing in progress." : "Nothing finished yet.")]));
-  });
+  const tab = reqTab(), who = tab === "all" ? S.reqWho || "" : "";
+  const inTab = t => tab === "all" || (tab === "mine" ? isMyTask(t) : t.createdBy === S.meId && !isMyTask(t));
+  const list = S.tasks.filter(t => inTab(t) && (!who || taskOwners(t).includes(who)));
+  const open = list.filter(t => !t.done), since = ymd(addDays(parse(today()), -30));
+  const done = list.filter(t => t.done && (t.doneAt || "") >= since).sort((a, b) => (b.doneAt || "").localeCompare(a.doneAt || ""));
+  const order = (a, b) => (reqStatus(a) === "doing" ? 0 : 1) - (reqStatus(b) === "doing" ? 0 : 1) || byDue(a, b) ||
+    PRIORITIES.indexOf(a.priority || "Medium") - PRIORITIES.indexOf(b.priority || "Medium");
+  const groups = [["late","Late", t => t.due && daysUntil(t.due) < 0], ["today","Today", t => t.due && daysUntil(t.due) === 0],
+    ["week","This week", t => t.due && daysUntil(t.due) > 0 && daysUntil(t.due) <= 7], ["later","Later", t => t.due && daysUntil(t.due) > 7], ["none","No date", t => !t.due]];
+  const showWho = tab !== "mine";
+  const count = k => S.tasks.filter(t => !t.done && (k === "all" || (k === "mine" ? isMyTask(t) : t.createdBy === S.meId && !isMyTask(t)))).length;
+  // everyone on the team with open asks, as faces to filter by (Everyone tab)
+  const people = tab === "all" ? teamSorted().map(p => [p, S.tasks.filter(t => !t.done && taskOwners(t).includes(p.id)).length]).filter(([p, n]) => n || p.group === "media") : [];
   return [
-    h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Requests"), h("p",{class:"sub"},"Extra asks on top of each person's usual role: things that come up in meetings or from teammates.")),
-      h("button",{class:"btn primary", type:"button", onclick:() => openTask(null)}, isAdmin() ? "+ New request" : "+ Add my task")),
-    h("div",{class:"spread"},
-      h("div",{class:"seg", role:"group", "aria-label":"Filter"}, ...[["all","All"],["mine","Mine"],["asked","I asked for"]].map(([k, l]) =>
-        h("button",{type:"button", "aria-pressed":String(f === k), onclick:() => { S.reqFilter = k; renderMain(); }}, l))),
-      h("div",{class:"seg", role:"group", "aria-label":"View"}, ...[["people","By person"],["status","By status"]].map(([k, l]) =>
-        h("button",{type:"button", "aria-pressed":String(mode === k), onclick:() => { S.reqView = k; save("hub.reqView", k); renderMain(); }}, l)))),
-    mode === "people" ? peopleBoard(list) : h("div",{class:"kanban"}, ...cols)
+    h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Requests"), h("p",{class:"sub"},"Small asks on top of everyone's usual role. Type one in and press Enter."))),
+    quickAdd(),
+    h("div",{class:"spread rq-bar"},
+      h("div",{class:"seg", role:"group", "aria-label":"Show"}, ...TABS.map(([k, l]) => { const n = count(k);
+        return h("button",{type:"button", "aria-pressed":String(tab === k), onclick:() => { S.reqFilter = k; renderMain(); }}, l, n ? h("span",{class:"rq-n"}, n) : null); })),
+      people.length ? h("div",{class:"rq-faces", role:"group", "aria-label":"Filter by person"}, ...people.map(([p, n]) =>
+        h("button",{class:"rq-face" + (who === p.id ? " on" : ""), type:"button", title:`${p.name}: ${n} open`, "aria-pressed":String(who === p.id),
+          onclick:() => { S.reqWho = who === p.id ? "" : p.id; renderMain(); }}, avatar(p, "sm"), n ? h("span",{class:"rq-fn"}, n) : null))) : null),
+    open.length ? h("section",{class:"card rq-list"}, ...groups.map(([k, label, test]) => {
+      const items = open.filter(test).sort(order);
+      return items.length ? h("div",{class:"rq-group g-" + k}, h("div",{class:"rq-gh"}, label, h("span",{}, items.length)), ...items.map(t => reqRow(t, showWho))) : null;
+    })) : h("div",{class:"card rq-clear"}, h("b",{},"All clear 🎉"), h("span",{class:"muted"}, tab === "mine" ? "Nothing waiting on you." : tab === "asked" ? "Nothing you asked for is still open." : "No open requests.")),
+    done.length ? h("details",{class:"card rq-done"}, h("summary",{}, `Done · ${done.length} in the last 30 days`), ...done.slice(0, 30).map(t => reqRow(t, showWho))) : null
   ];
 }
 // requests linked to one calendar post, shown inside its drawer
@@ -166,14 +187,7 @@ export function openTask(id, preset){
           }
           const to = ownerIds.filter(x => x !== S.meId && !(id && current.includes(x)));
           closeDrawer(); toast(to.length ? `Sent to ${to.map(nameOf).join(", ")}.` : id ? "Saved." : "Added.");
-          if (to.length){
-            const p = S.content.find(c => c.id === data.postId);
-            const subject = `${nameOf(S.meId)} needs: ${data.text}`;
-            const body = [`${nameOf(S.meId)} sent you a request on FIESTA Media Team.`, "", data.text,
-              ...[data.due && "Due: " + fmt(data.due), "Priority: " + data.priority, p && "For: " + p.title, data.link && "Link: " + data.link].filter(Boolean),
-              ...(data.notes ? ["", data.notes] : []), "", "Open it: " + HUB_URL].join("\n");
-            if (!emailHook(EMAIL_HOOK, to, subject, body) && mailBox?.checked) sendEmail(to, subject, body);
-          }
+          notify(to, data, !!mailBox?.checked);
         }catch(e){ msg.textContent = dbErr(e); }
       }}, id ? "Save" : (isAdmin() ? "Send request" : "Add"))), msg
   ]);

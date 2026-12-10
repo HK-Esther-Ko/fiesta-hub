@@ -1281,3 +1281,45 @@ html{overflow-x:hidden}
 .week-card{padding:16px 10px}
 @media (max-width:1100px) and (min-width:761px){ .wa-day:nth-child(4n+1){border-left:0} .wa-day:nth-child(n+5){border-top:1px solid var(--line); padding-top:10px} }
 @media (max-width:760px){ .wa-day{border-left:0; border-top:1px solid var(--line); padding:8px 4px} .wa-day:first-child{border-top:0} .wa-day.today .wa-today{display:inline}}
+
+/* ---------- Requests: one line to ask, a to-do list grouped by due date, done folded away ---------- */
+.qa{display:flex; align-items:center; gap:8px; background:var(--surface); border-radius:14px; box-shadow:var(--shadow); padding:8px 8px 8px 16px; border:1.5px solid transparent; transition:border-color .15s}
+.qa:focus-within{border-color:var(--accent)}
+.qa-plus{font-size:20px; font-weight:700; color:var(--accent); line-height:1}
+.qa-text{flex:1; min-width:0; border:0; outline:0; background:none; font:inherit; font-size:15px; padding:8px 4px; color:var(--ink)}
+.qa-sel, .qa-date{border:1px solid var(--line); background:var(--sunken); border-radius:9px; padding:7px 9px; font:inherit; font-size:13px; color:var(--ink); max-width:150px}
+.qa-more{font-size:13px; padding:0 6px}
+.rq-bar{margin-top:4px; align-items:center; flex-wrap:wrap; gap:12px}
+.rq-n{margin-left:6px; font-size:11.5px; font-weight:800; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:0 7px}
+.rq-faces{display:flex; gap:6px; flex-wrap:wrap}
+.rq-face{all:unset; position:relative; cursor:pointer; border-radius:50%; padding:2px; box-shadow:0 0 0 2px transparent; transition:box-shadow .15s, opacity .15s}
+.rq-face:hover{box-shadow:0 0 0 2px var(--line)}
+.rq-face.on{box-shadow:0 0 0 2px var(--accent)}
+.rq-faces:has(.on) .rq-face:not(.on){opacity:.45}
+.rq-fn{position:absolute; right:-4px; top:-4px; min-width:16px; height:16px; border-radius:999px; background:var(--ink); color:var(--surface); font-size:10px; font-weight:800; display:grid; place-items:center; padding:0 4px}
+.rq-list{padding:6px 0}
+.rq-group + .rq-group{margin-top:6px}
+.rq-gh{display:flex; align-items:center; gap:8px; padding:12px 20px 6px; font-size:12px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--muted)}
+.rq-gh span{font-weight:700; color:var(--muted); opacity:.7}
+.g-late .rq-gh{color:var(--bad)} .g-today .rq-gh{color:var(--accent)}
+.rq{display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto; gap:12px; align-items:center; padding:9px 20px; border-radius:0}
+.rq:hover{background:var(--sunken)}
+.rq .check{margin:0}
+.rq-open{all:unset; cursor:pointer; min-width:0; display:flex; flex-direction:column; gap:1px}
+.rq-t{font-weight:600; overflow-wrap:anywhere}
+.rq-hi{display:inline-grid; place-items:center; margin-left:6px; width:16px; height:16px; border-radius:50%; background:var(--bad); color:#fff; font-size:11px; font-weight:800; vertical-align:1px}
+.rq-m{font-size:12.5px; color:var(--muted)} .rq-m:empty{display:none}
+.rq-doing{font-size:11.5px; font-weight:700; color:var(--st-doing, #b7791f); background:color-mix(in srgb, var(--st-doing, #b7791f) 13%, var(--surface)); border-radius:999px; padding:2px 9px; white-space:nowrap}
+.rq-start{all:unset; cursor:pointer; font-size:12px; font-weight:700; color:var(--muted); padding:3px 9px; border-radius:999px; opacity:0; transition:opacity .15s}
+.rq:hover .rq-start, .rq-start:focus-visible{opacity:1} .rq-start:hover{color:var(--accent); background:var(--accent-soft)}
+.rq-when{min-width:64px; text-align:right}
+.rq.done .rq-t{color:var(--muted); text-decoration:line-through; font-weight:500}
+.rq-clear{display:flex; flex-direction:column; align-items:center; gap:4px; padding:36px; text-align:center}
+.rq-clear b{font-size:17px}
+.rq-done{padding:4px 0}
+.rq-done summary{cursor:pointer; padding:12px 20px; font-weight:700; color:var(--muted); list-style:none}
+.rq-done summary::before{content:"▸"; display:inline-block; margin-right:8px; transition:transform .15s}
+.rq-done[open] summary::before{transform:rotate(90deg)}
+@media (hover:none){ .rq-start{opacity:1} }
+@media (max-width:760px){ .qa{flex-wrap:wrap} .qa-text{flex-basis:100%} .rq{grid-template-columns:auto minmax(0,1fr) auto; padding:10px 14px} .rq > .faces-sm, .rq-start{display:none} }
+.qa input.qa-text, .qa input.qa-text:focus{border:0; box-shadow:none; background:none; outline:0}
