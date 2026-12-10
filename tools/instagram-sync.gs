@@ -62,8 +62,13 @@ function syncInstagram(){
   for (const m of media){
     const day = Utilities.formatDate(new Date(m.timestamp), tz, "yyyy-MM-dd"), ageDays = (Date.now() - Date.parse(m.timestamp)) / 864e5;
     const format = m.media_product_type === "REELS" ? "Reel" : m.media_product_type === "STORY" ? "Story" : m.media_type === "CAROUSEL_ALBUM" ? "Carousel" : "Photo";
+    // the calendar post it belongs to: the one with this link, else an Instagram post planned for the same day
+    // (its Instagram date, which can differ from LinkedIn's); same format first, else the only one that day
+    const igDay = p => (p.ch && p.ch.Instagram && p.ch.Instagram.date) || p.publishDate;
+    const open = posts.filter(p => igDay(p) === day && (p.platforms || [p.platform]).includes("Instagram") && !(p.postUrls || {}).Instagram && !p.postUrl);
+    const fmtOf = p => (p.formats && p.formats.Instagram) || p.format;
     let post = posts.find(p => (p.postUrls || {}).Instagram === m.permalink || p.postUrl === m.permalink)
-      || posts.find(p => p.publishDate === day && (p.platforms || [p.platform]).includes("Instagram") && !(p.postUrls || {}).Instagram && (p.format === format || !p.format));
+      || open.find(p => fmtOf(p) === format || !fmtOf(p)) || (open.length === 1 ? open[0] : null);
     const perf = (post && post.perf && post.perf.Instagram) || {}, patch = {};
     const needDay = ageDays >= 1 && perf.views24 == null, needWeek = ageDays >= 7 && !perf.syncedWeek && perf.likes == null;
     const needLive = ageDays < 7 && perf.likes == null;   // the first week: running numbers, shown greyed in the hub until the 7-day ones land
