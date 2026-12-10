@@ -101,6 +101,9 @@ function notifications(){
   if (funnelCfg().notifyOnPublish.includes(S.meId))
     for (const c of posts().filter(c => c.publishedAt && isDone(c) && !ownersFor(c).includes(S.meId) && daysUntil(c.publishedAt.slice(0, 10)) >= -14))
       out.push({at:c.publishedAt, label:`New post on ${c.platforms.join(" + ")}`, text:c.title, ref:{kind:"post", id:c.id}});
+  // and the people a post belongs to hear when it's confirmed up (the Instagram sync found it, or someone added the link)
+  for (const c of posts().filter(c => c.publishedAt && isDone(c) && ownersFor(c).includes(S.meId) && daysUntil(c.publishedAt.slice(0, 10)) >= -14))
+    out.push({at:c.publishedAt, label:`Your post is up on ${c.platforms.join(" + ")}`, text:c.title, ref:{kind:"post", id:c.id}});
   for (const t of S.tasks.filter(t => isMyTask(t) && !t.done && t.due && daysUntil(t.due) <= 2))
     out.push({sticky:true, key:`task:${t.id}:${daysUntil(t.due) < 0 ? "late" : "soon"}`, tone:daysUntil(t.due) < 0 ? "bad" : "warn", label:daysUntil(t.due) < 0 ? "Request late" : "Request due", text:t.text, ref:{kind:"task", id:t.id}});
   for (const m of S.messages.filter(m => m.authorId !== S.meId && !m.taskId && ((m.mentions || []).includes(S.meId) || (m.thread.startsWith("dm:") && m.thread.slice(3).split("|").includes(S.meId))))){
