@@ -284,7 +284,8 @@ export async function addPlanned({title, brand, platforms, date}){
     publishDate:date, status:"todo", ownerIds:ownersFor({platform:platforms[0], title}), notes:"", driveUrl:"", postUrl:"", postUrls:{}, createdAt:now, updatedAt:now});
   return ref.id;
 }
-const showWeekOf = d => { S.calDay = d; S.month = new Date(parse(d).getFullYear(), parse(d).getMonth(), 1); if (S.calView !== "month") S.calView = "list"; renderMain(); };
+// after saving, move to the period of the new post but stay in the view you were using
+const showWeekOf = d => { S.calDay = d; S.month = new Date(parse(d).getFullYear(), parse(d).getMonth(), 1); renderMain(); };
 
 // a title, a date and the channels: that's a Planned card. Files, caption and time come later on the same card.
 export function openNewPost(day){
@@ -345,6 +346,6 @@ export function openPlanWeek(onMonthPlanner){
         ev.currentTarget.disabled = true;
         try{ for (const x of list) await addPlanned({title:x.t, brand:/foundhers|herald/i.test(x.t) ? "FoundHERs" : "FIESTA", platforms:x.ch.split("+"), date:x.d}); }
         catch(e){ err.textContent = dbErr(e); ev.currentTarget.disabled = false; return; }
-        closeModal(); toast(`Plan saved · ${list.length} post${list.length === 1 ? "" : "s"}.`); S.calView = "list"; showWeekOf(days[0]);
+        closeModal(); toast(`Plan saved · ${list.length} post${list.length === 1 ? "" : "s"}.`); showWeekOf(days[0]);
       }},"Save plan")]);
 }
