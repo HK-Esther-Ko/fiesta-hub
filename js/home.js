@@ -59,7 +59,7 @@ function todoCard(me, open, myPosts){
     h("span",{class:"pf", style:`--c:${BRANDS[c.brand].c}`}, icon(PLATFORMS[c.platform].icon, 14)),
     h("div",{class:"item-b"}, h("div",{class:"t"}, c.title), h("div",{class:"meta"}, `${daysUntil(c.publishDate) === 0 ? "Today" : fmtShort(c.publishDate)} · ${c.platforms.join(" + ")}`)));
   const n = open.length + myPosts.length + owe.length;
-  return card("My to-do", linkBtn("+ Add a task", () => openTask(null)),
+  return card("My to-do", linkBtn("Add a task", () => openTask(null)),
     n ? h("div",{class:"list"},
       ...myPosts.slice(0, 3).map(postRow),
       ...open.slice(0, 4).map(t => taskRow(t)),
@@ -75,7 +75,7 @@ function justUpCard(){
   for (const c of posts()) for (const p of c.platforms) if (chOf(c, p).state === "published")
     ups.push({c, p, at:c.ch?.[p]?.publishedAt || (c.publishDate ? c.publishDate + "T12:00:00" : ""), url:safeUrl(c.postUrls?.[p] || c.ch?.[p]?.link || "")});
   ups.sort((a, b) => b.at.localeCompare(a.at));
-  return card("Just went up", linkBtn("Open calendar", () => setView("calendar")),
+  return card("Just went up", linkBtn("Calendar", () => setView("calendar")),
     ups.length ? h("div",{class:"list"}, ...ups.slice(0, 5).map(u => h("div",{class:"item slim hm-up"},
       h("span",{class:"pf", style:`--c:${BRANDS[u.c.brand].c}`}, icon(PLATFORMS[u.p]?.icon || "link", 14)),
       h("button",{class:"item-b link-plain", type:"button", onclick:() => openItem(u.c.id, u.p)}, h("div",{class:"t"}, u.c.title), h("div",{class:"meta"}, `${u.p} · ${u.at ? relTime(u.at) : ""}`)),
@@ -88,7 +88,7 @@ function numbersCard(chans){
   const one = (label, key, fmtv) => { const d = last && prev ? change(last[key], prev[key]) : null;
     return h("div",{class:"hm-n"}, h("span",{class:"kt-l"}, label), h("div",{class:"kt-row"}, h("b",{}, last && last[key] != null ? fmtv(last[key]) : "—"),
       d ? h("span",{class:"delta " + (d.up ? "up" : "down")}, `${d.up ? "▲" : "▼"} ${d.text}`) : null)); };
-  return card(last ? `Instagram · ${monthLabel(last.id, true)}` : "This month", linkBtn("Open analytics", () => setView("analytics")),
+  return card(last ? `Instagram · ${monthLabel(last.id, true)}` : "This month", linkBtn("Analytics", () => setView("analytics")),
     h("div",{class:"hm-ns"}, one("New followers", "igNewFollowers", signed), one("Views", "igViews", short), one("Shares", "igShares", num), one("Link clicks", "igLinkClicks", num)),
     last ? null : h("p",{class:"small muted pad-x"},"Add this month's numbers on Analytics."),
     chans.length ? chanRow(chans) : null);
@@ -115,7 +115,7 @@ function viewHome(){
     h("div",{class:"hello"}, h("h1",{}, `Hi ${me.name.split(/\s+/)[0]}`), h("p",{}, bits.join(" · ") + ".")),
     meetingBar(),
     h("div",{class:"hm-top"}, winnerCard(), todoCard(me, open, myPosts)),
-    section("This week", "What goes live Monday to Sunday", h("div",{class:"row tight"}, isAdmin() ? linkBtn("Meeting schedule", openMeetingSchedule) : null, linkBtn("Open calendar", () => setView("calendar"))),
+    section("This week", "What goes live Monday to Sunday", linkBtn("Calendar", () => setView("calendar")),
       h("div",{class:"card week-card"}, weekAgenda(posts(), 0))),
     h("div",{class:"hm-bottom"}, justUpCard(), numbersCard(chans))
   ];

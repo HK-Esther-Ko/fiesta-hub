@@ -347,7 +347,7 @@ export function viewFunnel(){
         lines.length ? h("div",{class:"ww-list"}, ...lines.map(ww))
           : h("div",{class:"empty"},"Tag posts (pillar, hook, call to action) in the sheet; patterns show up after about six posts."),
         fans.length ? h("p",{class:"db-foot"}, h("b",{},"Comments most: "), fans.map(([u, n]) => `@${u} (${n})`).join(", ")) : null),
-      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Latest posts"), h("button",{class:"link", type:"button", onclick:toSheet},"Open the full sheet →")),
+      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Latest posts"), h("button",{class:"link", type:"button", onclick:toSheet},"Full sheet")),
         recent.length ? h("div",{class:"list"}, ...recent.slice(0, 6).map(r => h("button",{class:"db-row", type:"button", onclick:() => openPerf(r.c.id)},
           h("span",{class:"db-rd"}, fmtShort(r.date)), h("span",{class:"db-t1"}, r.c.title),
           h("span",{class:"db-v"}, r.m?.views == null ? "—" : `${r.m.views.toLocaleString("en-US")} views`), h("span",{class:"db-res"}, resultPill(r)))))
