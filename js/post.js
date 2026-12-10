@@ -6,7 +6,7 @@ import { S, db, h, icon, isAdmin, renderMain, ymd, parse, today, addDays, fmt, f
   TZ, chOf, chLabel, rollupStatus, driveId, thumbOf } from "./core.js";
 import { threadList, composer, updateThreads } from "./chat.js";
 import { prepSection } from "./requests.js";
-import { perfSection, postPreview } from "./funnel.js";
+import { perfSection, postPreview, numbersPanel, funnelCfg, TRACKED, REPURPOSE_TO, REPURPOSE_STATUS, logEdit } from "./funnel.js";
 import { uploadFile, removeFile } from "../firebase.js";
 import { robotOk } from "./access.js";
 
@@ -68,7 +68,7 @@ function tryClose(){
   box.querySelector(".btn.primary").focus();
 }
 // menu: the rarely used actions, behind a ⋯ button next to the title ([label, onclick, danger])
-export function modal(title, body, foot, menu){
+export function modal(title, body, foot, menu, nav){
   if (!dlg){ dlg = h("dialog",{class:"pmodal"}); document.body.append(dlg); dlg.addEventListener("cancel", ev => { ev.preventDefault(); tryClose(); }); }
   guard = null;
   const items = (menu || []).filter(Boolean);
@@ -80,6 +80,7 @@ export function modal(title, body, foot, menu){
   dlg.replaceChildren(
     h("header",{class:"pm-head"}, h("h2",{}, title), h("div",{class:"row tight pm-acts"}, dots, pop,
       h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:tryClose}, icon("close", 18)))),
+    nav || null,
     h("div",{class:"pm-body"}, ...body.filter(Boolean)),
     foot ? h("footer",{class:"pm-foot"}, ...foot.filter(Boolean)) : null);
   if (!dlg.open) dlg.showModal();
@@ -245,10 +246,12 @@ export function refreshOpenCard(){
   const now = chOf(normItem(raw), openCard.channel).state;
   if (openCard.state === "scheduled" && now !== "scheduled") openItem(openCard.id, openCard.channel);
 }
-export function openItem(id, channel){
+export function openItem(id, channel, tab){
   if (!id){ openNewPost(); return; }
   const raw = S.content.find(x => x.id === id);
   if (!raw) return;
+  // which section of the window: Post (default when opening from the calendar), Numbers, Info
+  if (tab) S.cardTab = tab; else if (openCard?.id !== id || !dlg?.open) S.cardTab = "post";
   const c = normItem(raw), work = canWork(c);
   const p = c.platforms.includes(channel) ? channel : c.platforms.find(q => chOf(c, q).state !== "published") || c.platforms[0];
   const x = chOf(c, p), ig = p === "Instagram", reopen = q => openItem(id, q || p);
@@ -263,22 +266,31 @@ export function openItem(id, channel){
     icon(PLATFORMS[q].icon, 13), q, " ", badge(q, chOf(c, q).state)))) : null;
   const head = h("div",{class:"spread"}, h("h3",{}, p), badge(p, x.state));
   const name = c.title;
-  // the hub's own info about the post (name, category, who's featured, company): never sent to Instagram
-  const info = h("div",{class:"pm-info"},
-    h("div",{}, h("span",{class:"small muted"},"Hub info"), h("div",{class:"pm-info-l"}, [c.category, c.founder, c.company].filter(Boolean).join(" · ") || "No category or founder yet")),
-    isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:() => openSettings(id)}, "✎ Edit") : null);
-  const menu = [isAdmin() ? ["Post settings", () => openSettings(id)] : null, ["Discussion & numbers", () => openExtras(id)],
-    isAdmin() ? ["Delete post", () => deletePost(id), true] : null];
+  const menu = [["Discussion & requests", () => openExtras(id)], isAdmin() ? ["Delete post", () => deletePost(id), true] : null];
+  // the window's sections, as tabs under the title (same window from the calendar, Home and Analytics)
+  const tracked = c.platforms.some(q => TRACKED.includes(q));
+  const nav = h("nav",{class:"pm-nav", "aria-label":"Sections"}, ...[["post","Post"], tracked ? ["numbers","Numbers"] : null, ["info","Info"]].filter(Boolean).map(([k, l]) =>
+    h("button",{type:"button", class:"pm-nav-b", "aria-current":S.cardTab === k ? "page" : null, onclick:() => { if (S.cardTab === k) return; if (guard?.dirty() && !confirm("Leave without saving your changes?")) return; guard = null; S.cardTab = k; reopen(); }}, l)));
+  const titleEl = h("span",{class:"pm-title"}, name, isAdmin() ? h("button",{class:"pm-rename", type:"button", title:"Rename", "aria-label":"Rename", onclick:() => { S.cardTab = "info"; reopen(); }}, "✎") : null);
+  if (S.cardTab === "numbers" && tracked){
+    const q = TRACKED.includes(p) ? p : c.platforms.find(z => TRACKED.includes(z));
+    const ctabs = c.platforms.filter(z => TRACKED.includes(z)).length > 1 ? h("div",{class:"row tight pm-tabs"}, ...c.platforms.filter(z => TRACKED.includes(z)).map(z =>
+      h("button",{class:"btn sm pm-tab" + (z === q ? " active" : ""), type:"button", onclick:() => reopen(z)}, icon(PLATFORMS[z].icon, 13), z))) : null;
+    const left = h("div",{class:"pm-left"}, postPreview({...c, platforms:[q]}, false) || filesPreview(c));
+    modal(titleEl, [h("div",{class:"pm-detail"}, left, h("div",{class:"pm-fields"}, ctabs, ...numbersPanel(c, q)))],
+      [h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu, nav);
+    return;
+  }
+  if (S.cardTab === "info"){ infoTab(id, c, titleEl, nav, menu, reopen); return; }
 
   if (!showForm){
     const when = x.date ? (x.state === "published" ? `${p === "Newsletter" ? "Sent" : "Published"} · ${fmt(x.date)}` : `${fmt(x.date)}${x.time ? " · " + timeText(x.time, x.tz) : ""}`) : "No date yet";
-    modal(name, [h("div",{class:"pm-detail"}, leftBox, h("div",{class:"pm-fields"}, tabs, head,
+    modal(titleEl, [h("div",{class:"pm-detail"}, leftBox, h("div",{class:"pm-fields"}, tabs, head,
       h("p",{class:"sub"}, when), x.caption ? h("p",{class:"pm-cap"}, x.caption) : h("p",{class:"muted small"},"No caption saved."),
       x.link ? h("a",{class:"btn sm", href:x.link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 13), `View on ${p} ↗`) : null,
-      x.state === "published" && p !== "Newsletter" ? h("p",{class:"small muted", style:"margin:0"}, `It's up, so it can't be changed from here. To edit the caption or photos, open it in the ${p} app.`) : null,
-      info))],
+      x.state === "published" && p !== "Newsletter" ? h("p",{class:"small muted", style:"margin:0"}, `It's up, so it can't be changed from here. To edit the caption or photos, open it in the ${p} app.`) : null))],
       [work && x.state !== "published" ? h("button",{class:"btn", type:"button", onclick:() => { S.cardEdit = `${id}|${p}`; reopen(); }}, "Edit") : null,
-        h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu);
+        h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu, nav);
     return;
   }
 
@@ -412,7 +424,7 @@ export function openItem(id, channel){
     safeUrl((media.find(m => m.kind === "video") || media[0] || {}).url) ? h("a",{class:"btn sm", href:safeUrl((media.find(m => m.kind === "video") || media[0]).url), target:"_blank", rel:"noopener"},"Open in Drive ↗") : null,
     (x.tags || []).length ? h("button",{class:"btn sm", type:"button", onclick:() => copy(x.tags.map(t => "@" + t).join(" "), "Usernames")},"Copy tags") : null) : null;
 
-  modal(name, [h("div",{class:"pm-detail"},
+  modal(titleEl, [h("div",{class:"pm-detail"},
     leftBox,
     h("div",{class:"pm-fields"}, tabs, head,
       manual ? h("p",{class:"pm-guide"}, p === "Newsletter"
@@ -440,7 +452,7 @@ export function openItem(id, channel){
       x.publishError ? h("p",{class:"small pm-err", role:"alert"}, "Last try didn't post: " + x.publishError) : null,
       x.publishNote ? h("p",{class:"small muted pm-hint"}, x.publishNote) : null,
       schedPanel,
-      hint, info))], foot, menu);
+      hint))], foot, menu, nav);
   paint();
   if (!locked){
     const snap = () => JSON.stringify([cap.value, date.value, time.value, tz.value, fm?.value, cover?.value, tags?.value, loc?.value, collabs?.value, alt?.value, first?.value, feed?.checked, link.value, ff.key()]);
@@ -505,24 +517,54 @@ function channelChecks(start){
   return {el, get value(){ return [...el.querySelectorAll("input:checked")].map(i => i.value); }};
 }
 const channelProblem = list => !list.length ? "Choose at least one channel." : list.includes("Newsletter") && list.length > 1 ? "A newsletter goes on its own card." : "";
-function openSettings(id){
-  const raw = S.content.find(x => x.id === id), c = normItem(raw);
+function infoTab(id, c, titleEl, nav, menu, reopen){
+  const cfg = funnelCfg();
+  if (!isAdmin()){
+    const row = (l, v) => v ? h("div",{class:"if-row"}, h("span",{class:"nb-l"}, l), h("b",{}, v)) : null;
+    modal(titleEl, [h("div",{class:"pm-fields if-ro"}, row("Category", c.category), row("Founder / who's featured", c.founder), row("Company", c.company), row("Brand", c.brand),
+      row("Channels", c.platforms.join(", ")), row("Brief", c.notes), row("Content pillar", c.pillar), row("Hook", c.hook), row("Call to action", c.cta),
+      row("Event date", c.eventDate ? fmt(c.eventDate) : ""), row("Repurpose", [c.repurposeTo, c.repurposeStatus].filter(Boolean).join(" · ")), row("What we learned", c.learned))],
+      [h("button",{class:"btn primary", type:"button", onclick:closeModal},"Done")], menu, nav);
+    return;
+  }
   const tf = titleFields(c), brand = select("ps-brand", Object.keys(BRANDS), c.brand);
   const chans = channelChecks(c.platforms), notes = textarea("ps-notes", c.notes, 3, "Who's featured, key points");
+  const opt = (k, list, v) => select(k, [["","Not set"], ...[...new Set([...list, ...(v ? [v] : [])])].map(x => [x, x])], v || "");
+  const pillar = opt("if-pillar", cfg.pillars, c.pillar), hook = opt("if-hook", cfg.hooks, c.hook), cta = opt("if-cta", cfg.ctas, c.cta);
+  const eventDate = input("if-event", c.eventDate || "", {type:"date"});
+  const repTo = opt("if-rto", REPURPOSE_TO, c.repurposeTo), repSt = opt("if-rst", REPURPOSE_STATUS, c.repurposeStatus);
+  const learn = textarea("if-learn", c.learned, 2, "What worked or didn't: the hook, the length, the call to action…");
   const err = h("p",{class:"small pm-hint", role:"alert"});
-  const del = h("button",{class:"btn danger", type:"button", onclick:() => deletePost(id)},"Delete");
-  modal("Post settings", [h("div",{class:"pm-fields"}, tf.el, lbl("Brand", brand), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el),
-    lbl("Brief", notes), err)],
-    [del, h("span",{class:"grow"}), h("button",{class:"btn", type:"button", onclick:() => openItem(id)},"Back"),
-      h("button",{class:"btn primary", type:"button", onclick:async () => {
-        const t = tf.title(), list = chans.value, pr = !t ? "Add a name." : channelProblem(list);
-        if (pr){ err.textContent = pr; return; }
-        const formats = Object.fromEntries(list.map(q => [q, c.formats[q] || PLATFORMS[q].formats[0]]));
-        try{ await saveCard(id, {...tf.data(), title:t, brand:brand.value, platforms:list, platform:list[0], formats, format:formats[list[0]], notes:notes.value.trim(),
-          ownerIds:ownersFor({platform:list[0], title:t, type:c.type})}); toast("Saved."); openItem(id); }catch(e){ err.textContent = dbErr(e); }
-      }},"Save")]);
+  const snap = () => JSON.stringify([tf.title(), brand.value, chans.value, notes.value, pillar.value, hook.value, cta.value, eventDate.value, repTo.value, repSt.value, learn.value]);
+  const start = snap();
+  const save = async () => {
+    const t = tf.title(), list = chans.value, pr = !t ? "Add a name." : channelProblem(list);
+    if (pr){ err.textContent = pr; return false; }
+    const formats = Object.fromEntries(list.map(q => [q, c.formats[q] || PLATFORMS[q].formats[0]]));
+    const data = {...tf.data(), title:t, brand:brand.value, platforms:list, platform:list[0], formats, format:formats[list[0]], notes:notes.value.trim(),
+      pillar:pillar.value || tf.data().pillar || "", hook:hook.value, cta:cta.value, eventDate:eventDate.value, repurposeTo:repTo.value, repurposeStatus:repSt.value, learned:learn.value.trim(),
+      ownerIds:ownersFor({platform:list[0], title:t, type:c.type})};
+    try{
+      await saveCard(id, data);
+      for (const [l, a, b] of [["Content pillar", c.pillar, data.pillar], ["Hook", c.hook, data.hook], ["Call to action", c.cta, data.cta], ["Event date", c.eventDate, data.eventDate],
+        ["Repurpose to", c.repurposeTo, data.repurposeTo], ["Repurpose status", c.repurposeStatus, data.repurposeStatus], ["Notes", c.learned, data.learned]])
+        if ((a || "") !== (b || "")) logEdit(c, "", l, a || "", b || "");
+      toast("Saved."); return true;
+    }catch(e){ err.textContent = dbErr(e); return false; }
+  };
+  modal(titleEl, [h("div",{class:"pm-fields if-form"},
+      h("div",{class:"if-sec"},"About the post"), tf.el, h("div",{class:"pm-pair"}, lbl("Brand", brand), h("div",{class:"pm-l"}, h("span",{class:"pm-lt"},"Channels"), chans.el)),
+      lbl("Brief", notes),
+      h("div",{class:"if-sec"},"For Analytics"),
+      h("div",{class:"pm-pair"}, lbl("Content pillar", pillar), lbl("Hook", hook)),
+      h("div",{class:"pm-pair"}, lbl("Call to action", cta), lbl("Event date (the FIESTA it came from)", eventDate)),
+      h("div",{class:"pm-pair"}, lbl("Repurpose to", repTo), lbl("Repurpose status", repSt)),
+      lbl("What we learned", learn), err)],
+    [h("button",{class:"btn danger", type:"button", onclick:() => deletePost(id)},"Delete"), h("span",{class:"grow"}),
+      h("button",{class:"btn primary", type:"button", onclick:async () => { if (await save()) reopen(); }},"Save")], menu, nav);
+  guard = {dirty:() => snap() !== start, save:async () => { if (await save()) closeModal(); }};
 }
-
+function openSettings(id){ S.cardTab = "info"; openItem(id, null, "info"); }
 /* ---------- the post's name ---------- */
 // Category, who's featured and their company make the name ("Founder Spotlight · Anitej Ramesh · Northstar Govern").
 // The name is only for the hub and the Sheet; Instagram never sees it. Typing your own name stops the automatic one.

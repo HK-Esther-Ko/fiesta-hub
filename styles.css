@@ -1410,3 +1410,35 @@ html{overflow-x:hidden}
 .card-h .link:hover, .home-sec-h .link:hover, .hm-win .link:hover{color:var(--ink); background:var(--sunken)}
 .card-h .link:hover::after, .home-sec-h .link:hover::after, .hm-win .link:hover::after{transform:translateX(2px)}
 .pm-guide{margin:0; font-size:13px; color:var(--muted); padding-left:12px; border-left:3px solid var(--accent)}
+.qa-due-w{position:relative; display:inline-flex}
+.qa-due{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--sunken); border-radius:9px; padding:7px 10px; font:inherit; font-size:13px; color:var(--muted); cursor:pointer; white-space:nowrap}
+.qa-due:hover{color:var(--ink)} .qa-due.set{color:var(--ink); font-weight:600}
+.qa-date-in{position:absolute; left:0; bottom:0; width:100%; height:0; opacity:0; pointer-events:none; border:0; padding:0}
+/* post window: sections as tabs under the title, the title with a rename pencil */
+.pm-nav{display:flex; gap:22px; padding:0 24px; border-bottom:1px solid var(--line)}
+.pm-nav-b{all:unset; cursor:pointer; padding:10px 0 11px; font-size:14px; font-weight:600; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px}
+.pm-nav-b:hover{color:var(--ink)} .pm-nav-b[aria-current="page"]{color:var(--ink); border-bottom-color:var(--accent)}
+.pm-nav-b:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:4px}
+.pm-title{display:inline-flex; align-items:center; gap:6px}
+.pm-rename{all:unset; cursor:pointer; font-size:14px; color:var(--muted); padding:2px 6px; border-radius:6px} .pm-rename:hover{color:var(--ink); background:var(--sunken)}
+/* Numbers tab */
+.nb-sec{display:flex; flex-direction:column; gap:10px}
+.nb-h{font-size:12.5px; color:var(--muted)}
+.nb-auto{color:var(--ok); font-weight:700}
+.nb-grid{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px 16px}
+.nb{display:flex; flex-direction:column; gap:2px; min-width:0}
+.nb-l{font-size:12px; color:var(--muted)}
+.nb-v{font-size:22px; font-weight:800; font-variant-numeric:tabular-nums} .nb-v.live{color:var(--muted)}
+.nb-so{font-size:11px; color:var(--muted)}
+.nb-in{font:inherit; font-size:16px; font-weight:700; border:1px solid var(--line); border-radius:8px; padding:6px 8px; width:100%; box-sizing:border-box; background:var(--surface)}
+.nb-in.saved{animation:sh-saved 1.4s ease-out}
+.nb-res{display:flex; gap:14px; align-items:center; padding-bottom:4px}
+.nb-x{font-size:34px; font-weight:800; line-height:1} .nb-x.win{color:var(--ok)} .nb-x.mid{color:var(--ink)} .nb-x.low{color:var(--muted)}
+.nb-res p{margin:4px 0 0}
+.nb-fix summary{cursor:pointer; font-size:12.5px; color:var(--muted)} .nb-fix[open] summary{margin-bottom:10px}
+/* Info tab */
+.if-sec{font-size:12px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); padding-top:6px}
+.if-form .if-sec:not(:first-child){border-top:1px solid var(--line); padding-top:16px; margin-top:4px}
+.if-ro{gap:10px} .if-row{display:grid; grid-template-columns:180px minmax(0,1fr); gap:12px} .if-row b{font-weight:600; white-space:pre-wrap}
+@media (max-width:760px){ .nb-grid{grid-template-columns:repeat(2, minmax(0,1fr))} .pm-nav{padding:0 16px} }
+.nb-win{display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--muted)} .nb-win input{width:auto; margin:0}

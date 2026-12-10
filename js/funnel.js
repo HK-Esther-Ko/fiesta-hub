@@ -140,60 +140,53 @@ export function postPreview(c, collapsed){
 }
 
 /* ---------- entering the numbers ---------- */
-export function openPerf(id){
-  const raw = S.content.find(x => x.id === id); if (!raw) return;
-  const c = normItem(raw), cfg = funnelCfg(), plats = c.platforms.filter(p => TRACKED.includes(p));
-  const num = v => v == null ? "" : String(v);
-  const boxes = plats.map(p => {
-    const m = c.perf?.[p] || {};
-    const ins = fieldsFor(p).map(([k, l]) => [k, l, input(`pf-${p}-${k}`, num(m[k]), {inputmode:"numeric", placeholder:"—"})]);
-    const win = h("input",{type:"checkbox", id:`pf-${p}-win`}); win.checked = !!c.perfWinner?.[p];
-    const link = safeUrl(c.postUrls?.[p]);
-    return {p, ins, win, el:h("section",{class:"pf-box"},
-      h("div",{class:"pf-head"}, icon(PLATFORMS[p].icon, 16), h("b",{}, p), link ? h("a",{class:"btn sm primary pf-open", href:link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 14), `View on ${p} ↗`)
-        : h("span",{class:"small muted pf-open"},"No post link yet: add it on the calendar post")),
-      h("div",{class:"pf-grid"}, ...ins.map(([k, l, i]) => h("div",{class:"field"}, h("label",{for:i.id}, l), i))),
-      h("label",{class:"check-row", for:win.id}, win, h("span",{class:"small"},"Count it as a winner even if the score is lower")))};
-  });
-  const opt = (id, list, v) => select(id, [["","Not set"], ...list.map(x => [x, x])], v || "");
-  const pillar = opt("pf-pillar", cfg.pillars, c.pillar), hook = opt("pf-hook", cfg.hooks, c.hook), cta = opt("pf-cta", cfg.ctas, c.cta);
-  const eventDate = input("pf-event", c.eventDate || "", {type:"date"});
-  const repTo = opt("pf-rto", REPURPOSE_TO, c.repurposeTo), repSt = opt("pf-rst", REPURPOSE_STATUS, c.repurposeStatus);
-  const founder = input("pf-founder", c.founder, {placeholder:"e.g. Sarah Dooley"}), learn = textarea("pf-learn", c.learned, 2, "What worked or didn't: the hook, the length, the call to action…");
-  const msg = h("div",{class:"cmp-status"});
-  openDrawer(`Numbers · ${c.title}`, [
-    postPreview(c, false),
-    h("p",{class:"small muted", style:"margin:0"},"Check the post the day after it goes up, and again a week later. Type what the post shows; leave a box empty if it's hidden."),
-    ...boxes.map(b => b.el),
-    h("div",{class:"form-sec"},"What it was"),
-    h("div",{class:"fields"}, field("Content pillar", pillar), field("Hook", hook), field("Call to action", cta), field("Founder featured", founder),
-      field("Event date (the FIESTA it came from)", eventDate), field("Repurpose to", repTo), field("Repurpose status", repSt), field("What we learned", learn, true)),
-    h("div",{class:"d-actions"}, h("button",{class:"link", type:"button", onclick:() => { closeDrawer(); openItem(id); }},"Open the post"),
-      h("button",{class:"btn primary", type:"button", onclick:async () => {
-        const perf = {}, perfWinner = {};
-        for (const b of boxes){
-          const m = {};
-          // an emptied box is saved as null so the old number really goes away
-          for (const [k, l, i] of b.ins){ const v = i.value.replace(/[,\s]/g, ""); if (v === ""){ m[k] = null; continue; } if (isNaN(+v)){ msg.textContent = `${b.p}: ${l} needs a number.`; return; } m[k] = +v; }
-          m.recordedAt = new Date().toISOString(); perf[b.p] = m; perfWinner[b.p] = b.win.checked;
-        }
-        if (realAdmin() && S.preview){ closeDrawer(); toast("Preview: nothing was saved."); return; }
-        const tagsNow = {"Content pillar":[c.pillar, pillar.value], Hook:[c.hook, hook.value], "Call to action":[c.cta, cta.value], "Founder featured":[c.founder, founder.value.trim()],
-          "Event date":[c.eventDate, eventDate.value], "Repurpose to":[c.repurposeTo, repTo.value], "Repurpose status":[c.repurposeStatus, repSt.value], Notes:[c.learned, learn.value.trim()]};
-        try{
-          await db.collection("content").doc(id).update({perf, perfWinner,
-            pillar:pillar.value, hook:hook.value, cta:cta.value, founder:founder.value.trim(),
-            eventDate:eventDate.value, repurposeTo:repTo.value, repurposeStatus:repSt.value, learned:learn.value.trim(), updatedAt:new Date().toISOString()});
-          for (const b of boxes){ const old = c.perf?.[b.p] || {};
-            for (const [k, l] of fieldsFor(b.p)) await logEdit(c, b.p, l, old[k] ?? null, perf[b.p][k]);
-            await logEdit(c, b.p, "Mark winner", !!c.perfWinner?.[b.p], perfWinner[b.p]); }
-          for (const [l, [a, b]] of Object.entries(tagsNow)) await logEdit(c, "", l, a || "", b || "");
-          closeDrawer(); toast("Numbers saved.");
-        }catch(e){ msg.textContent = dbErr(e); }
-      }},"Save numbers")), msg,
-    editsFor(id).length ? h("details",{class:"hist-box"}, h("summary",{}, `History · ${editsFor(id).length} change${editsFor(id).length === 1 ? "" : "s"}`),
-      h("ul",{class:"hist"}, ...editsFor(id).slice(0, 30).map(e => editLine(e, false)))) : null
-  ]);
+// a post's numbers open in the post window, on its Numbers tab
+export function openPerf(id, p){ openItem(id, p, "numbers"); }
+// the Numbers tab: Instagram's numbers arrive by themselves and are shown as numbers, not boxes; only what can't be
+// fetched (link clicks, and everything for LinkedIn) is typed in, and it saves as you leave the box
+export function numbersPanel(c, p){
+  if (!TRACKED.includes(p)) return [h("p",{class:"muted"}, p === "Newsletter" ? "Newsletter numbers stay in Mailchimp for now." : "No numbers for this channel.")];
+  const m = c.perf?.[p] || {}, live = m.live || {}, auto = p === "Instagram";
+  const r = funnelRows().find(x => x.c.id === c.id && x.p === p);
+  const up = c.publishDate && c.publishDate <= today();
+  const edit = !!S.access;
+  const save = async (k, label, v, el) => {
+    const old = m[k] ?? null;
+    try{ await db.collection("content").doc(c.id).update({[`perf.${p}.${k}`]:v, [`perf.${p}.recordedAt`]:new Date().toISOString(), updatedAt:new Date().toISOString()});
+      el?.classList.remove("saved"); void el?.offsetWidth; el?.classList.add("saved"); logEdit(c, p, label, old, v); }
+    catch(e){ toast(dbErr(e)); }
+  };
+  const box = (k, label) => { const v = m[k];
+    const i = h("input",{class:"nb-in", inputmode:"numeric", placeholder:"—", "aria-label":label}); i.value = v == null ? "" : String(v);
+    i.onchange = () => { const t = i.value.replace(/[,\s]/g, ""); if (t !== "" && isNaN(+t)){ i.value = v == null ? "" : String(v); toast("Numbers only."); return; }
+      save(k, label, t === "" ? null : +t, i); };
+    return i; };
+  const fields = fieldsFor(p), typed = auto ? fields.filter(([k]) => k === "clicks") : fields, fetched = auto ? fields.filter(([k]) => k !== "clicks") : [];
+  const stat = ([k, label]) => { const v = m[k], so = v == null ? live[k] : null;
+    return h("div",{class:"nb"}, h("span",{class:"nb-l"}, label), h("b",{class:"nb-v" + (so != null ? " live" : "")}, v != null ? v.toLocaleString("en-US") : so != null ? so.toLocaleString("en-US") : "—"),
+      so != null ? h("small",{class:"nb-so"},"so far") : null); };
+  const at = live.at || m.recordedAt;
+  const [tone, verdictLabel] = r ? verdict(r) : ["none", ""];
+  const win = h("input",{type:"checkbox", id:"nb-win", disabled:!edit}); win.checked = !!c.perfWinner?.[p];
+  win.onchange = async () => { try{ await db.collection("content").doc(c.id).update({[`perfWinner.${p}`]:win.checked, updatedAt:new Date().toISOString()}); logEdit(c, p, "Mark winner", !win.checked, win.checked); }catch(e){ toast(dbErr(e)); } };
+  const hist = editsFor(c.id, p);
+  return [
+    !up ? h("p",{class:"pm-guide"}, "Numbers come in after it goes up.") : null,
+    r && r.score != null ? h("div",{class:"nb-res"}, h("b",{class:"nb-x " + tone}, r.index ? `${r.index.toFixed(1)}×` : "—"),
+      h("div",{}, h("span",{class:"res " + tone}, verdictLabel), h("p",{class:"small muted"}, explainIndex(r)))) :
+      up ? h("p",{class:"small muted"}, `The result shows once the 7-day numbers are in (${r ? fmtShort(ymd(addDays(parse(r.date), 7))) : "a week after it goes up"}).`) : null,
+    fetched.length ? h("div",{class:"nb-sec"},
+      h("div",{class:"nb-h"}, h("span",{class:"nb-auto"}, "● Automatic"), ` from Instagram${at ? " · updated " + relTime(at) : ""}`),
+      h("div",{class:"nb-grid"}, ...fetched.map(stat))) : null,
+    typed.length ? h("div",{class:"nb-sec"},
+      h("div",{class:"nb-h"}, auto ? "Type in (Instagram doesn't share this)" : `Type what ${p} shows, the day after and a week later. It saves when you leave a box.`),
+      h("div",{class:"nb-grid"}, ...typed.map(([k, label]) => h("label",{class:"nb"}, h("span",{class:"nb-l"}, label), edit ? box(k, label) : h("b",{class:"nb-v"}, m[k] == null ? "—" : m[k].toLocaleString("en-US")))))) : null,
+    edit && fetched.length ? h("details",{class:"nb-fix"}, h("summary",{},"A number looks wrong? Fix it by hand"),
+      h("div",{class:"nb-grid"}, ...fetched.map(([k, label]) => h("label",{class:"nb"}, h("span",{class:"nb-l"}, label), box(k, label))))) : null,
+    h("label",{class:"nb-win", for:"nb-win"}, win, h("span",{class:"small"},"Count it as a winner even if the score is lower")),
+    hist.length ? h("details",{class:"hist-box"}, h("summary",{}, `History · ${hist.length} change${hist.length === 1 ? "" : "s"}`),
+      h("ul",{class:"hist"}, ...hist.slice(0, 30).map(e => editLine(e, false)))) : null
+  ];
 }
 // shown inside a post's drawer
 export function perfSection(c){

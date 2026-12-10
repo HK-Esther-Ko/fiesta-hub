@@ -1,6 +1,6 @@
 // Requests: production to-dos and small asks ("newsletter cover image by Nov 3").
 // Admins assign one or more people; everyone else can only add and manage their own.
-import { S, db, h, avatar, isAdmin, registerView, renderMain, save, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, relTime, safeUrl, posts, normItem, brandChip,
+import { S, db, h, icon, avatar, isAdmin, registerView, renderMain, save, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, relTime, safeUrl, posts, normItem, brandChip,
   nameOf, teamById, teamSorted, taskOwners, isMyTask, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, select, textarea,
   emailHook, sendEmail, HUB_URL } from "./core.js";
 import { EMAIL_HOOK } from "../config.js";
@@ -54,7 +54,12 @@ function quickAdd(){
   const team = teamSorted();
   const who = isAdmin() ? h("select",{class:"qa-sel", "aria-label":"Who's on it"}, h("option",{value:""},"👤 Who?"), ...team.map(m => h("option",{value:m.id}, m.name))) : null;
   if (who && S.reqWho) who.value = S.reqWho;
-  const due = h("input",{class:"qa-date", type:"date", "aria-label":"Due"});
+  // the due date as a labelled button ("Due date" → "Due Fri, Dec 18"); the browser's date picker opens from it
+  const due = h("input",{class:"qa-date-in", type:"date", tabindex:"-1", "aria-hidden":"true"});
+  const dueBtn = h("button",{class:"qa-due", type:"button", onclick:() => { try{ due.showPicker(); }catch(e){ due.focus(); due.click(); } }});
+  const showDue = () => { dueBtn.replaceChildren(icon("calendar", 14), due.value ? `Due ${parse(due.value).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}` : "Due date");
+    dueBtn.classList.toggle("set", !!due.value); };
+  due.onchange = showDue; showDue();
   const go = async () => {
     const t = text.value.trim();
     if (!t){ text.focus(); return; }
@@ -66,11 +71,11 @@ function quickAdd(){
       const to = ownerIds.filter(x => x !== S.meId);
       notify(to, data, false);
       toast(to.length ? `Sent to ${to.map(nameOf).join(", ")}.` : "Added.");
-      text.value = ""; due.value = ""; text.focus();
+      text.value = ""; due.value = ""; showDue(); text.focus();
     }catch(e){ toast(dbErr(e)); }
   };
   text.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.isComposing){ ev.preventDefault(); go(); } });
-  return h("div",{class:"qa"}, h("span",{class:"qa-plus", "aria-hidden":"true"},"+"), text, who, due,
+  return h("div",{class:"qa"}, h("span",{class:"qa-plus", "aria-hidden":"true"},"+"), text, who, h("span",{class:"qa-due-w"}, dueBtn, due),
     h("button",{class:"btn primary sm", type:"button", onclick:go}, isAdmin() ? "Ask" : "Add"),
     h("button",{class:"link qa-more", type:"button", title:"Priority, a post, a link, details", onclick:() => openTask(null, {text:text.value.trim(), due:due.value, ownerIds:who && who.value ? [who.value] : []})},"More…"));
 }
