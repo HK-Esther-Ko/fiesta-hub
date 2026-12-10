@@ -358,7 +358,10 @@ async function deletePost(id){
   const c = S.content.find(x => x.id === id);
   if (!confirm(`Delete “${c ? c.title : "this post"}” from the hub?\n\nAnything already posted on Instagram, LinkedIn or Mailchimp stays there.`)) return;
   closeModal();
-  try{ await db.collection("content").doc(id).delete(); toast("Post deleted."); }catch(e){ toast(dbErr(e)); }
+  try{
+    await db.collection("content").doc(id).delete(); toast("Post deleted.");
+    (c?.media || []).filter(m => m.path).forEach(m => removeFile(m.path).catch(() => {}));   // files uploaded to the hub go too
+  }catch(e){ toast(dbErr(e)); }
 }
 
 /* ---------- title, brand, channels ---------- */
