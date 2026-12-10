@@ -170,7 +170,7 @@ export const chLabel = (p, st) => st === "published" && p === "Newsletter" ? "Se
 export function chOf(c, p){
   const x = c.ch?.[p] || {}, link = safeUrl(c.postUrls?.[p]);
   const legacyDone = !c.ch?.[p] && c.status === "published";
-  const state = link || legacyDone || x.state === "published" ? "published" : x.state === "scheduled" ? "scheduled"
+  const state = link || legacyDone || x.state === "published" ? "published" : x.state === "scheduled" || x.state === "publishing" ? "scheduled"
     : p === "Instagram" && x.finishInApp ? "finish" : "planned";
   return {...x, state, link, date:x.date || c.publishDate || "", time:x.time || "", tz:x.tz || TZ, caption:x.caption ?? (c.platforms?.length === 1 ? c.notes || "" : "")};
 }

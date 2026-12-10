@@ -1,6 +1,6 @@
 // Access (admins only): every sign-in email is added here first, already linked to a person and a level.
 // People can't choose or change their own role.
-import { S, h, isAdmin, setPreview, registerView, teamById, teamSorted, toast, dbErr, openDrawer, closeDrawer, field, input, select } from "./core.js";
+import { S, db, h, isAdmin, setPreview, registerView, teamById, teamSorted, toast, dbErr, openDrawer, closeDrawer, field, input, select } from "./core.js";
 import { setAccess, removeAccess, importData } from "../firebase.js";
 
 const LEVELS = [["admin","Admin","Edits the calendar, roles, SOPs, analytics and access. Assigns requests."],["member","Team member","Sees everything; updates progress, brief and files on posts they own, plus their own tasks, profile and chat."]];
@@ -15,6 +15,7 @@ function viewAccess(){
   return [
     h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Access"), h("p",{class:"sub"},"Add each person's Google email before they sign in. Their name, role and level are set here, not by them.")),
       h("div",{class:"row"}, h("button",{class:"btn", type:"button", onclick:openPreview},"Preview as team member"), h("button",{class:"btn", type:"button", onclick:openImport},"Import data"), h("button",{class:"btn primary", type:"button", onclick:() => openAdd()},"+ Add email"))),
+    publishCard(),
     h("div",{class:"levels"}, ...LEVELS.map(([, l, d]) => h("div",{class:"card level"}, h("b",{}, l), h("span",{class:"small muted"}, d)))),
     h("div",{class:"card"}, h("div",{class:"acc-row head"}, h("span",{},"Email"), h("span",{},"Person"), h("span",{},"Level"), h("span",{})),
       ...(rows.length ? rows.map(a => {
@@ -28,6 +29,20 @@ function viewAccess(){
     missing.length ? h("div",{class:"card pad"}, h("div",{class:"card-h flat"}, h("h3",{},"Not added yet"), h("span",{class:"muted small"},"These teammates can't sign in until you add their email")),
       h("div",{class:"row wrap"}, ...missing.map(t => h("button",{class:"btn sm", type:"button", onclick:() => openAdd(t.id)}, `+ ${t.name}`)))) : null
   ];
+}
+// the one switch for posting to Instagram from the hub: off, nothing the hub schedules goes out
+function publishCard(){
+  const on = !!S.publishCfg?.instagram;
+  const flip = async () => {
+    if (!on && !confirm("Turn on posting to Instagram from the hub?\n\nFrom now on, posts someone presses Schedule on go up on FIESTA's Instagram at their time.")) return;
+    try{ await db.doc("config/publish").set({instagram:!on, by:S.myEmail, at:new Date().toISOString()}); toast(on ? "Posting from the hub is off. Nothing will go out." : "Posting from the hub is on."); }
+    catch(e){ toast(dbErr(e)); }
+  };
+  return h("div",{class:"card pad pub-switch" + (on ? " on" : "")},
+    h("div",{}, h("h3",{}, "Posting to Instagram from the hub: ", h("b",{}, on ? "On" : "Off")),
+      h("p",{class:"small muted", style:"margin:4px 0 0"}, on ? "Scheduled posts go up at their time (checked every 5 minutes). Turning it off stops everything at once."
+        : "Schedule only saves for now. Nothing goes to Instagram until this is on.")),
+    h("button",{class:"btn" + (on ? " danger" : " primary"), type:"button", onclick:flip}, on ? "Stop all posting" : "Turn on"));
 }
 function openAdd(teamId){
   const email = input("ac-email", teamById(teamId)?.email || "", {type:"email", placeholder:"name@gmail.com"});

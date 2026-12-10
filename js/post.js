@@ -92,6 +92,7 @@ function missing(c, fm, media, y){
   // feed pictures: Instagram takes 4:5 (tall) to 1.91:1 (wide)
   if ((fm === "Photo" || fm === "Carousel") && media.some(m => m.kind !== "video" && m.w && m.h && (m.w / m.h < 0.79 || m.w / m.h > 1.92)))
     out.push("pictures between 4:5 (tall) and 1.91:1 (wide)");
+  if (media.some(m => m.src !== "upload")) out.push("the files uploaded here (a Drive link can't be posted)");
   if (!y.caption.trim()) out.push("a caption");
   if (!y.date) out.push("a date");
   if (!y.time) out.push("a time");
@@ -247,17 +248,23 @@ export function openItem(id, channel){
   const fm = p !== "Newsletter" ? select("pm-fm", PLATFORMS[p].formats, c.formats[p]) : null;
   const cover = ig ? input("pm-cover", c.cover || "", {type:"url", placeholder:"Drive link to the cover image"}) : null;
   const tags = ig ? input("pm-tags", (x.tags || []).map(t => "@" + t).join(" "), {placeholder:"@username"}) : null;
-  const loc = ig ? input("pm-loc", x.location || "", {placeholder:"e.g. San Angelo, Texas"}) : null;
+  const loc = ig ? input("pm-loc", x.location || "", {placeholder:"e.g. Austin, Texas"}) : null;
+  const collabs = ig ? input("pm-collabs", (x.collabs || []).map(t => "@" + t).join(" "), {placeholder:"@partner (up to 3)"}) : null;
+  const alt = ig ? input("pm-alt", x.alt || "", {placeholder:"Describe the picture for people using screen readers"}) : null;
+  const first = ig ? textarea("pm-first", x.firstComment || "", 2, "Posted as the first comment right after it goes up") : null;
+  const feed = ig ? h("input",{type:"checkbox", id:"pm-feed", checked:x.shareToFeed !== false}) : null;
   const link = input("pm-link", x.link || "", {type:"url", placeholder:p === "Newsletter" ? "Mailchimp archive link" : `https://www.${p.toLowerCase()}.com/…`});
   const hint = h("p",{class:"small muted pm-hint", role:"status"});
-  if (locked) [cap, date, time, tz, fm, cover, tags, loc, link].forEach(el => el && (el.disabled = true));
+  if (locked) [cap, date, time, tz, fm, cover, tags, loc, collabs, alt, first, feed, link].forEach(el => el && (el.disabled = true));
 
   const read = () => ({date:date.value, time:time.value, tz:tz.value, caption:cap.value});
   const fmNow = () => fm ? fm.value : c.formats[p];
   const patchOf = extra => {
     const y = {...read(), ...(extra || {})}, patch = {ch:{[p]:y}, postUrls:{[p]:link.value.trim()}};
     if (fm) patch.formats = {...c.formats, [p]:fm.value};
-    if (ig){ y.tags = tags.value.split(/[,\s]+/).map(t => t.replace(/^@/, "")).filter(Boolean); y.location = loc.value.trim(); patch.cover = cover.value.trim(); }
+    const names = el => el.value.split(/[,\s]+/).map(t => t.replace(/^@/, "")).filter(Boolean);
+    if (ig){ y.tags = names(tags); y.collabs = names(collabs).slice(0, 3); y.location = loc.value.trim(); y.alt = alt.value.trim(); y.firstComment = first.value.trim();
+      y.shareToFeed = feed.checked; y.publishError = null; patch.cover = cover.value.trim(); }
     patch.media = ff.get();
     if (link.value.trim()) y.state = "published";
     return patch;
@@ -317,9 +324,15 @@ export function openItem(id, channel){
           fm ? lbl("Format", fm) : null,
           ig && fmNow() === "Reel" ? lbl("Cover", cover) : null,
           ig ? lbl("Tag people", tags, h("small",{}," · in the post, not the caption")) : null,
-          ig ? lbl("Location", loc) : null,
+          ig ? lbl("Collaborators", collabs, h("small",{}," · they get an invite to share the post")) : null,
+          ig && fmNow() !== "Reel" ? lbl("Alt text", alt) : null,
+          ig ? lbl("First comment", first) : null,
+          ig && fmNow() === "Reel" ? h("label",{class:"pm-check"}, feed, " Also show the reel in the main grid") : null,
+          ig ? lbl("Location", loc, h("small",{}," · a reminder: add it in the app after it's up")) : null,
           lbl("Time zone", tz),
           lbl("Link once it's up", link))),
+      x.publishError ? h("p",{class:"small pm-err", role:"alert"}, "Last try didn't post: " + x.publishError) : null,
+      x.publishNote ? h("p",{class:"small muted pm-hint"}, x.publishNote) : null,
       hint))], foot, menu);
   paint();
 }
