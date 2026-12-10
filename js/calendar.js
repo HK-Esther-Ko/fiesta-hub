@@ -26,10 +26,11 @@ function monthView(list){
   return h("div",{class:"card mcal"},
     ...["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d => h("div",{class:"mcal-dow"}, d)),
     ...days.map(d => h("div",{class:"mcal-day" + (d.startsWith(monthKey) ? "" : " out") + (d === today() ? " today" : "")},
-      isAdmin() ? h("button",{class:"link mcal-n", type:"button", title:"Add a post on this day", "aria-label":`Add a post on ${fmt(d)}`, onclick:() => openNewPost(d)}, parse(d).getDate())
+      h("div",{class:"mcal-top"}, isAdmin() ? h("button",{class:"link mcal-n", type:"button", title:"Add a post on this day", "aria-label":`Add a post on ${fmt(d)}`, onclick:() => openNewPost(d)}, parse(d).getDate())
         : h("span",{class:"mcal-n"}, parse(d).getDate()),
+        isAdmin() ? h("button",{class:"mcal-add", type:"button", title:"Add a post on this day", "aria-label":`Add a post on ${fmt(d)}`, onclick:() => openNewPost(d)},"+") : null),
       ...list.filter(e => e.x.date === d).sort(byTime).map(e => h("button",{class:"mc", type:"button", title:`${e.c.title} · ${e.p} · ${chLabel(e.p, e.x.state)}`, onclick:() => openItem(e.c.id, e.p)},
-        thumb(e.c, "xs"), h("span",{class:"mc-t"}, e.c.title), h("span",{class:"cs-dot cs-" + e.x.state, title:chLabel(e.p, e.x.state)}))),
+        thumb(e.c, "xs", e.p), h("span",{class:"mc-t"}, e.c.title), h("span",{class:"cs-dot cs-" + e.x.state, title:chLabel(e.p, e.x.state)}))),
       meet.has(d) ? h("button",{class:"link small mcal-note", type:"button", onclick:() => openMeeting(d)}, "Team meeting") : null,
       ...evs.filter(e => e.date === d).map(e => h("span",{class:"small muted mcal-note"}, e.name)))));
 }
@@ -46,7 +47,7 @@ function listView(list){
       h("div",{class:"lv-h"}, h("h4",{}, parse(d).toLocaleDateString("en-US",{weekday:"long", month:"short", day:"numeric"})),
         isAdmin() ? h("button",{class:"link lv-add", type:"button", onclick:() => openNewPost(d)},"+ Add post") : null),
       ...rows.map(e => h("button",{class:"lv-row", type:"button", onclick:() => openItem(e.c.id, e.p)},
-        thumb(e.c, "sm"),
+        thumb(e.c, "sm", e.p),
         h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, e.c.title), h("span",{class:"small muted"}, [e.p, e.x.time ? timeText(e.x.time, e.x.tz) : ""].filter(Boolean).join(" · "))),
         h("span",{class:"lv-ch"}, badge(e.p, e.x.state)))),
       ...notes,
@@ -60,7 +61,7 @@ function gridView(list){
   const tiles = list.filter(e => e.p === "Instagram" && (e.x.state === "published" || (e.c.media || []).length || e.c.cover)).sort((a, b) => b.x.date.localeCompare(a.x.date));
   if (!tiles.length) return h("div",{class:"card lv-empty pad"},"Nothing to show yet. Instagram posts appear here once they're up or have files.");
   return h("div",{class:"igrid"}, ...tiles.map(e => h("button",{class:"card igrid-tile" + (e.x.state === "published" ? "" : " planned"), type:"button", onclick:() => openItem(e.c.id, "Instagram")},
-    thumb(e.c, "md"), h("span",{class:"igrid-cap"}, h("span",{class:"igrid-t"}, e.c.title), badge("Instagram", e.x.state)))));
+    thumb(e.c, "md", "Instagram"), h("span",{class:"igrid-cap"}, h("span",{class:"igrid-t"}, e.c.title), badge("Instagram", e.x.state)))));
 }
 
 function viewCalendar(){

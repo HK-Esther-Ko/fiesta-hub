@@ -27,9 +27,10 @@ export const timeText = (t, tz) => { if (!t) return ""; const [hh, mm] = t.split
 
 export const badge = (p, state) => h("span",{class:"cs cs-" + state}, chLabel(p, state));
 // the post's picture: the reel cover or the first file; an empty square when there are no files yet
-export function thumb(c, cls){
+// the first file, or the channel's icon until there is one
+export function thumb(c, cls, p){
   const m = (c.cover && {id:driveId(c.cover), url:c.cover}) || (c.media || [])[0], src = thumbOf(m);
-  const ph = () => h("span",{class:"th-ph", "aria-hidden":"true"}, icon(PLATFORMS[c.platforms[0]].icon, cls === "md" ? 22 : 14));
+  const ph = () => h("span",{class:"th-ph", "aria-hidden":"true"}, icon(PLATFORMS[p || c.platforms[0]].icon, cls === "md" ? 22 : cls === "xs" ? 11 : 16));
   if (!src) return h("span",{class:"th " + (cls || "")}, ph());
   const img = h("img",{src, alt:"", loading:"lazy", referrerpolicy:"no-referrer"});
   img.onerror = () => img.replaceWith(ph());
@@ -107,7 +108,8 @@ export function openItem(id, channel){
   const head = h("div",{class:"spread"}, h("h3",{}, p), badge(p, x.state));
   const more = h("div",{class:"pm-more"},
     isAdmin() ? h("button",{class:"link", type:"button", onclick:() => openSettings(id)},"Post settings") : null,
-    h("button",{class:"link", type:"button", onclick:() => openExtras(id)},"Discussion & numbers"));
+    h("button",{class:"link", type:"button", onclick:() => openExtras(id)},"Discussion & numbers"),
+    isAdmin() ? deleteLink(id) : null);
 
   if (!showForm){
     const when = x.date ? (x.state === "published" ? `${p === "Newsletter" ? "Sent" : "Published"} · ${fmt(x.date)}` : `${fmt(x.date)}${x.time ? " · " + timeText(x.time, x.tz) : ""}`) : "No date yet";
@@ -233,6 +235,16 @@ function openExtras(id){
     h("section",{class:"d-thread"}, h("div",{class:"d-sec"}, h("h3",{},"Discussion")), threadList(c.id), composer(c.id)),
     h("div",{class:"d-actions"}, h("span",{}), h("button",{class:"btn", type:"button", onclick:() => openItem(id)},"Back to the post"))]);
   updateThreads();
+}
+
+// deletes the card from the hub only; anything already on Instagram, LinkedIn or Mailchimp stays there
+function deleteLink(id){
+  let sure = false;
+  const b = h("button",{class:"link danger pm-del", type:"button", onclick:async () => {
+    if (!sure){ sure = true; b.textContent = "Click again to delete this post from the hub"; return; }
+    try{ await db.collection("content").doc(id).delete(); closeModal(); toast("Deleted from the hub."); }catch(e){ toast(dbErr(e)); }
+  }},"Delete post");
+  return b;
 }
 
 /* ---------- title, brand, channels ---------- */
