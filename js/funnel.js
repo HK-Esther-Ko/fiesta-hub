@@ -5,7 +5,7 @@
 //   winner = score ≥ 1.5 × the median score of that platform's posts from the 30 days up to it (or marked by hand)
 // Weights, the bar, the window and the tag lists live in config/funnel and are edited on the page (admins).
 import { S, db, h, icon, isAdmin, realAdmin, renderMain, setHoldRender, releaseRender, parse, ymd, today, addDays, daysUntil, fmtShort, safeUrl, BRANDS, PLATFORMS,
-  posts, ownersFor, normItem, nameOf, relTime, toast, dbErr, openDrawer, closeDrawer, field, input, select, textarea } from "./core.js";
+  posts, ownersFor, normItem, nameOf, relTime, toast, dbErr, openDrawer, closeDrawer, field, input, select, textarea, firstThumb } from "./core.js";
 import { openItem } from "./calendar.js";
 
 export const FUNNEL_DEFAULT = {
@@ -300,35 +300,58 @@ export function viewFunnel(){
   const fanCount = new Map(); for (const r of scored) for (const u of r.m?.commenters || []) fanCount.set(u, (fanCount.get(u) || 0) + 1);
   const fans = [...fanCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
   const toSheet = () => { S.anTab = "sheet"; renderMain(); };
+  const nlBtn = r => issue && canPick(issue) ? (picked.includes(r.c.id)
+    ? h("button",{class:"db-nl on", type:"button", title:"In the next newsletter (click to take out)", onclick:ev => { ev.stopPropagation(); pickFor(issue, r.c.id, false); }},"✓ Newsletter")
+    : h("button",{class:"db-nl", type:"button", title:`Add to the ${fmtShort(issue.publishDate)} newsletter`, onclick:ev => { ev.stopPropagation(); pickFor(issue, r.c.id, true); }},"+ Newsletter")) : null;
+  // winners as pictures: the post itself, its multiplier on top
+  const tile = (r, i) => { const pic = r.c.igThumb || firstThumb(r.c);
+    const img = pic ? h("img",{src:pic, alt:"", loading:"lazy", referrerpolicy:"no-referrer"}) : null;
+    if (img) img.onerror = () => img.replaceWith(h("span",{class:"db-ph"}, icon(PLATFORMS[r.p].icon, 22)));
+    return h("div",{class:"db-tile"},
+      h("button",{class:"db-pic", type:"button", onclick:() => openPerf(r.c.id), title:explainIndex(r)}, img || h("span",{class:"db-ph"}, icon(PLATFORMS[r.p].icon, 22)),
+        h("span",{class:"db-rank"}, i + 1), h("span",{class:"db-mult"}, `${r.index ? r.index.toFixed(1) : "★"}×`.replace("★×","★")), nlBtn(r)),
+      h("button",{class:"db-cap", type:"button", onclick:() => openPerf(r.c.id)}, h("span",{class:"db-t"}, r.c.title),
+        h("span",{class:"db-m"}, `${fmtShort(r.date)} · ${(r.m?.views || 0).toLocaleString("en-US")} views`))); };
+  // share of posts that won, month by month (one series: no legend; hover for the numbers)
+  const months = (() => { const g = new Map();
+    for (const r of scored){ const k = r.date.slice(0, 7); if (!g.has(k)) g.set(k, {n:0, w:0}); const x = g.get(k); x.n++; if (r.winner) x.w++; }
+    return [...g].sort((a, b) => a[0].localeCompare(b[0])).slice(-12).map(([k, x]) => ({k, ...x, rate:pct(x.w, x.n)})); })();
+  const hi = Math.max(50, ...months.map(m => m.rate));
+  const mLabel = (k, long) => parse(k + "-01").toLocaleDateString("en-US", long ? {month:"long", year:"numeric"} : {month:"short"});
+  const tip = h("div",{class:"db-tip", hidden:true});
+  const chart = h("div",{class:"db-chart", role:"img", "aria-label":`Share of posts that won each month: ${months.map(m => `${mLabel(m.k, true)} ${m.rate}%`).join(", ")}`},
+    h("div",{class:"db-base", style:`bottom:${base / hi * 100}%`}, h("span",{}, `avg ${base}%`)),
+    ...months.map((m, i) => { const col = h("div",{class:"db-col" + (i === months.length - 1 ? " end" : "")},
+        h("div",{class:"db-bar", style:`height:${Math.max(2, m.rate / hi * 100)}%`}), h("span",{class:"db-ml"}, mLabel(m.k)));
+      col.addEventListener("pointerenter", () => { tip.replaceChildren(h("div",{class:"small muted"}, mLabel(m.k, true)), h("b",{}, `${m.rate}% won`), h("div",{class:"small muted"}, `${m.w} of ${m.n} posts`));
+        tip.hidden = false; tip.style.left = `${(i + .5) / months.length * 100}%`; });
+      col.addEventListener("pointerleave", () => { tip.hidden = true; });
+      return col; }), tip);
+  // what wins: each finding as a bar of its win share, with the overall average marked
+  const ww = ([label, x]) => h("div",{class:"ww" + (label === "Post less" ? " less" : "")},
+    h("div",{class:"ww-h"}, h("span",{class:"ww-l"}, label), h("b",{}, x.k), h("span",{class:"ww-n"}, h("b",{}, `${x.rate}%`), ` ${x.w} of ${x.n}`)),
+    h("div",{class:"ww-track"}, h("div",{class:"ww-fill", style:`width:${x.rate}%`}), h("i",{class:"ww-avg", style:`left:${base}%`, title:`Average: ${base}%`})));
   return [
-    h("div",{class:"db-sum"}, h("b",{}, rows.length), " posts · ", h("b",{}, winners.length), ` winner${winners.length === 1 ? "" : "s"} · `, h("b",{}, `${base}%`), " win rate",
-      h("span",{class:"db-def"}, "Winner = 1.5× the engagement of a usual post or more")),
+    h("div",{class:"db-hero"},
+      h("div",{class:"db-big"}, h("span",{class:"db-kicker"},"Win rate"), h("div",{class:"db-num"}, `${base}%`),
+        h("p",{}, h("b",{}, winners.length), ` of ${scored.length} posts with numbers won`, h("br"), h("span",{class:"muted"}, `${rows.length} posts in this period`)),
+        h("p",{class:"db-def"}, "A winner gets 1.5× the engagement of a usual post or more.")),
+      months.length > 1 ? h("div",{class:"db-trend"}, h("span",{class:"db-kicker"},"Share that won, by month"), chart) : null),
     all.length ? h("button",{class:"db-todo", type:"button", onclick:() => { fillNumbers(mine.length ? mine : all); renderMain(); }},
       h("b",{}, mine.length ? `You have ${mine.length} post${mine.length === 1 ? "" : "s"} to add numbers to` : `${all.length} post${all.length === 1 ? " needs" : "s need"} numbers`),
       h("span",{}, (mine.length ? mine : all).slice(0, 3).map(d => d.c.title.slice(0, 32)).join(" · ")), h("span",{class:"db-go"},"Open the sheet →")) : null,
+    h("section",{class:"card db-winners"}, h("div",{class:"card-h"}, h("h3",{},"Winners"), winners.length > 6 ? h("button",{class:"link", type:"button", onclick:() => { S.clWinners = true; toSheet(); }}, `See all ${winners.length}`) : null),
+      winners.length ? h("div",{class:"db-gal"}, ...winners.slice(0, 6).map(tile)) : h("div",{class:"empty"},"No winners in this period yet.")),
     h("div",{class:"db-grid"},
-      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Winners"), winners.length > 5 ? h("button",{class:"link", type:"button", onclick:() => { S.clWinners = true; toSheet(); }}, `See all ${winners.length}`) : null),
-        winners.length ? h("ol",{class:"db-win"}, ...winners.slice(0, 5).map(r => h("li",{},
-          h("button",{class:"db-wt", type:"button", onclick:() => openPerf(r.c.id), title:explainIndex(r)}, h("span",{class:"db-t"}, r.c.title),
-            h("span",{class:"db-m"}, `${r.p} · ${fmtShort(r.date)} · ${(r.m?.views || 0).toLocaleString("en-US")} views`)),
-          h("b",{class:"db-x", title:explainIndex(r)}, `${r.index.toFixed(1)}×`),
-          issue && canPick(issue) ? (picked.includes(r.c.id) ? h("button",{class:"link db-nl on", type:"button", title:"In the next newsletter (click to take out)", onclick:() => pickFor(issue, r.c.id, false)},"✓ NL")
-            : h("button",{class:"link db-nl", type:"button", title:`Add to the ${fmtShort(issue.publishDate)} newsletter`, onclick:() => pickFor(issue, r.c.id, true)},"+ NL")) : null)))
-          : h("div",{class:"empty"},"No winners in this period yet.")),
-      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"What wins"), h("span",{class:"small muted"},"share of posts that won")),
-        lines.length ? h("table",{class:"db-ww"}, h("tbody",{}, ...lines.map(([label, x]) => h("tr",{class:label === "Post less" ? "less" : null},
-          h("th",{}, label), h("td",{}, x.k), h("td",{class:"num"}, `${x.rate}%`, h("small",{}, ` ${x.w} of ${x.n}`))))))
+      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"What wins"), h("span",{class:"small muted"},"share of posts that won · ┆ average")),
+        lines.length ? h("div",{class:"ww-list"}, ...lines.map(ww))
           : h("div",{class:"empty"},"Tag posts (pillar, hook, call to action) in the sheet; patterns show up after about six posts."),
-        lines.length ? h("p",{class:"db-foot"}, `Everything together: ${base}% of posts won.`) : null,
-        fans.length ? h("p",{class:"db-foot"}, h("b",{},"Comments most: "), fans.map(([u, n]) => `@${u} (${n})`).join(", ")) : null)),
-    h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Latest posts"), h("button",{class:"link", type:"button", onclick:toSheet},"Open the full sheet →")),
-      recent.length ? h("div",{class:"tbl-scroll"}, h("table",{class:"db-tbl"},
-        h("thead",{}, h("tr",{}, ...["Date","Post","Views","Likes","Comments","Shares","Saves",""].map((x, i) => h("th",{class:i > 1 && i < 7 ? "num" : null}, x)))),
-        h("tbody",{}, ...recent.map(r => {
-          return h("tr",{onclick:() => openPerf(r.c.id)}, h("td",{class:"muted"}, fmtShort(r.date)), h("td",{class:"db-t1"}, r.c.title),
-            ...["views","likes","comments","shares","saves"].map(k => h("td",{class:"num"}, r.m?.[k] == null ? "—" : r.m[k].toLocaleString("en-US"))),
-            h("td",{class:"db-res"}, resultPill(r))); }))))
-        : h("div",{class:"empty"},"Posts with numbers show up here."))
+        fans.length ? h("p",{class:"db-foot"}, h("b",{},"Comments most: "), fans.map(([u, n]) => `@${u} (${n})`).join(", ")) : null),
+      h("section",{class:"card"}, h("div",{class:"card-h"}, h("h3",{},"Latest posts"), h("button",{class:"link", type:"button", onclick:toSheet},"Open the full sheet →")),
+        recent.length ? h("div",{class:"list"}, ...recent.slice(0, 6).map(r => h("button",{class:"db-row", type:"button", onclick:() => openPerf(r.c.id)},
+          h("span",{class:"db-rd"}, fmtShort(r.date)), h("span",{class:"db-t1"}, r.c.title),
+          h("span",{class:"db-v"}, r.m?.views == null ? "—" : `${r.m.views.toLocaleString("en-US")} views`), h("span",{class:"db-res"}, resultPill(r)))))
+          : h("div",{class:"empty"},"Posts with numbers show up here.")))
   ];
 }
 
