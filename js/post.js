@@ -327,7 +327,7 @@ export function openEvent(ev){
   const keep = ev.recurring ? {...own, seriesId:ev.seriesId} : {...own};
   const month = parse(ev.date).toLocaleDateString("en-US",{month:"long"});
   const drop = h("button",{class:"btn danger", type:"button", onclick:async () => {
-    if (ev.recurring){ await write({...keep, date:ev.date, cancelled:true}, `No ${ev.name} in ${month}. You can bring it back from Plan a whole month or by asking an admin.`); return; }
+    if (ev.recurring){ await write({...keep, date:ev.date, cancelled:true}, `No ${ev.name} in ${month}.`); return; }
     if (!confirm(`Delete “${ev.name}” from the calendar?`)) return;
     closeModal();
     try{ await db.collection("events").doc(ev.id).delete(); toast("Event deleted."); }catch(e){ toast(dbErr(e)); }

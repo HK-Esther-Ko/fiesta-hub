@@ -17,6 +17,22 @@ export const calView = () => ({week:"list"})[S.calView] || (["month","list","gri
 const anchor = () => S.calDay || today();
 const go = d => { S.calDay = d; S.month = firstOfMonth(parse(d)); renderMain(); };
 
+/* ---------- events and team meetings: a coloured bar, like an all-day event ---------- */
+const evColor = e => (BRANDS[e.brand] || {}).c || "var(--accent)";
+const evChip = e => h("button",{class:"mev", type:"button", style:`--c:${evColor(e)}`, title:[e.name, e.time, e.venue].filter(Boolean).join(" · "), onclick:() => openEvent(e)},
+  icon("calendar", 11), h("span",{class:"mc-t"}, e.name));
+const meetChip = d => h("button",{class:"mev meet", type:"button", title:"Team meeting" + (S.meetCfg?.time ? " · " + S.meetCfg.time : ""), onclick:() => openMeeting(d)},
+  icon("video", 11), h("span",{class:"mc-t"}, "Team meeting"));
+// the same in Week / List: an icon tile, the name, then time and place
+const evRow = e => h("button",{class:"lv-row lv-ev", type:"button", style:`--c:${evColor(e)}`, onclick:() => openEvent(e)},
+  h("span",{class:"ev-tile"}, icon("calendar", 18)),
+  h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, e.name), h("span",{class:"small muted"}, ["Event", e.time, e.venue].filter(Boolean).join(" · "))),
+  h("span",{class:"lv-ch"}, h("span",{class:"cs ev-pill"},"Event")));
+const meetRow = d => h("button",{class:"lv-row lv-ev meet", type:"button", onclick:() => openMeeting(d)},
+  h("span",{class:"ev-tile"}, icon("video", 18)),
+  h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, "Team meeting"), h("span",{class:"small muted"}, ["Media team", S.meetCfg?.time].filter(Boolean).join(" · "))),
+  h("span",{class:"lv-ch"}));
+
 /* ---------- Month ---------- */
 function monthView(list){
   const m = S.month, first = ymd(m), start = mondayOf(first), monthKey = first.slice(0, 7);
@@ -29,10 +45,11 @@ function monthView(list){
       h("div",{class:"mcal-top"}, isAdmin() ? h("button",{class:"link mcal-n", type:"button", title:"Add a post on this day", "aria-label":`Add a post on ${fmt(d)}`, onclick:() => openNewPost(d)}, parse(d).getDate())
         : h("span",{class:"mcal-n"}, parse(d).getDate()),
         isAdmin() ? h("button",{class:"mcal-add", type:"button", title:"Add a post on this day", "aria-label":`Add a post on ${fmt(d)}`, onclick:() => openNewPost(d)},"+") : null),
+      ...evs.filter(e => e.date === d).map(evChip),
+      meet.has(d) ? meetChip(d) : null,
       ...list.filter(e => e.x.date === d).sort(byTime).map(e => h("button",{class:"mc", type:"button", title:`${e.c.title} · ${e.p} · ${chLabel(e.p, e.x.state)}`, onclick:() => openItem(e.c.id, e.p)},
         thumb(e.c, "xs", e.p), h("span",{class:"mc-t"}, e.c.title), h("span",{class:"cs-dot cs-" + e.x.state, title:chLabel(e.p, e.x.state)}))),
-      meet.has(d) ? h("button",{class:"link small mcal-note", type:"button", onclick:() => openMeeting(d)}, "Team meeting") : null,
-      ...evs.filter(e => e.date === d).map(e => h("button",{class:"link small mcal-note mcal-ev", type:"button", onclick:() => openEvent(e)}, e.name)))));
+      )));
 }
 
 /* ---------- Week / List ---------- */
@@ -41,16 +58,15 @@ function listView(list){
   const meet = new Set(meetingsBetween(days[0], days[6])), evs = allEvents();
   return h("div",{class:"card lv"}, ...days.map(d => {
     const rows = list.filter(e => e.x.date === d).sort(byTime);
-    const notes = [meet.has(d) ? h("button",{class:"lv-note link", type:"button", onclick:() => openMeeting(d)}, `${S.meetCfg?.time ? S.meetCfg.time + " · " : ""}Team meeting`) : null,
-      ...evs.filter(e => e.date === d).map(e => h("button",{class:"lv-note link", type:"button", onclick:() => openEvent(e)}, "Event · " + e.name))].filter(Boolean);
+    const notes = [...evs.filter(e => e.date === d).map(evRow), meet.has(d) ? meetRow(d) : null].filter(Boolean);
     return h("section",{class:"lv-day" + (d === today() ? " today" : "")},
       h("div",{class:"lv-h"}, h("h4",{}, parse(d).toLocaleDateString("en-US",{weekday:"long", month:"short", day:"numeric"})),
         isAdmin() ? h("button",{class:"link lv-add", type:"button", onclick:() => openNewPost(d)},"+ Add post") : null),
+      ...notes,
       ...rows.map(e => h("button",{class:"lv-row", type:"button", onclick:() => openItem(e.c.id, e.p)},
         thumb(e.c, "sm", e.p),
         h("span",{class:"lv-main"}, h("span",{class:"lv-t"}, e.c.title), h("span",{class:"small muted"}, [e.p, e.x.time ? timeText(e.x.time, e.x.tz) : ""].filter(Boolean).join(" · "))),
         h("span",{class:"lv-ch"}, badge(e.p, e.x.state)))),
-      ...notes,
       !rows.length && !notes.length ? h("div",{class:"lv-empty"},"No content planned") : null);
   }));
 }
