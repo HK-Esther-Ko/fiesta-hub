@@ -1224,3 +1224,30 @@ html{overflow-x:hidden}
 .vil-egg::backdrop{background:#1b1d225e}
 .vil-egg-h{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 18px}
 .vil-egg .vil{border-radius:0 0 18px 18px; box-shadow:none; height:230px}
+
+/* ---------- Home: winner + to-do on top, then this week, then what just went up and the month's numbers ---------- */
+.hm-top{display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:20px; align-items:stretch}
+.hm-bottom{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start; padding-top:22px; border-top:1px solid var(--line)}
+.hm-win{display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; padding:18px; align-items:center;
+  background:linear-gradient(135deg, color-mix(in srgb, #f5b700 10%, var(--surface)), var(--surface) 60%)}
+.hm-win.empty-win{grid-template-columns:minmax(0,1fr)}
+.hm-pic{all:unset; cursor:pointer; width:200px; aspect-ratio:4/5; border-radius:14px; overflow:hidden; background:var(--sunken); display:grid; place-items:center; box-shadow:var(--shadow)}
+.hm-pic img{width:100%; height:100%; object-fit:cover; display:block; transition:transform .25s ease}
+.hm-pic:hover img{transform:scale(1.03)}
+.hm-pic:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.hm-pic-ph{font-size:40px}
+.hm-win-b{display:flex; flex-direction:column; gap:8px; min-width:0}
+.hm-win-b h3{margin:0; font-size:20px; line-height:1.25; letter-spacing:-.01em}
+.hm-kicker{font-size:12px; font-weight:700; color:#a87a00; letter-spacing:.02em}
+.hm-x{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap}
+.hm-x b{font-size:30px; font-weight:800; color:var(--accent); line-height:1}
+.hm-x span{color:var(--muted); font-size:13px}
+.hm-stats{display:flex; gap:22px; flex-wrap:wrap; padding:4px 0 6px}
+.hm-stat{display:flex; flex-direction:column} .hm-stat b{font-size:17px; font-variant-numeric:tabular-nums} .hm-stat span{font-size:12px; color:var(--muted)}
+.hm-up{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center}
+.hm-up .item-b{all:unset; cursor:pointer; min-width:0}
+.hm-up .item-b:hover .t{color:var(--accent)}
+.hm-go{text-decoration:none; color:var(--muted); font-weight:700; padding:4px 8px; border-radius:8px} .hm-go:hover{background:var(--sunken); color:var(--accent)}
+.hm-ns{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 18px; padding:4px 18px 14px}
+.hm-n b{font-size:22px; font-weight:800; font-variant-numeric:tabular-nums}
+@media (max-width:900px){ .hm-top,.hm-bottom{grid-template-columns:minmax(0,1fr)} .hm-win{grid-template-columns:120px minmax(0,1fr); gap:14px} .hm-pic{width:120px} .hm-x b{font-size:24px} }

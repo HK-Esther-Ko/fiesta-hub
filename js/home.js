@@ -1,76 +1,14 @@
-// Home: this month's KPIs, this week's content, my work and our channels.
+// Home: what's happening now. The winner, my to-do, this week, what just went up, and this month's numbers in one line.
 import { S, h, icon, isAdmin, registerView, setView, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, safeUrl, nextMeeting, BRANDS, PLATFORMS, posts, isDone,
-  ownersFor, isMyTask, card, linkBtn } from "./core.js";
+  ownersFor, isMyTask, card, linkBtn, relTime, firstThumb, chOf } from "./core.js";
 import { openItem, weekAgenda } from "./calendar.js";
 import { openTask, taskRow } from "./requests.js";
 import { kpiRows, change, num, signed, monthLabel } from "./analytics.js";
+import { funnelRows, openPerf, explainIndex, needsNumbers } from "./funnel.js";
 import { CHANNELS, channelUrl } from "./drive.js";
 import { openMeeting, openMeetingSchedule, meetEvery } from "./meeting.js";
 
-function ring(done, total){
-  const r = 30, c = 2 * Math.PI * r, p = total ? done / total : 0, el = h("div",{class:"ring"});
-  el.innerHTML = `<svg viewBox="0 0 76 76" width="76" height="76" aria-hidden="true"><circle cx="38" cy="38" r="${r}" class="ring-bg"/><circle cx="38" cy="38" r="${r}" class="ring-fg" stroke-dasharray="${(c*p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 38 38)"/></svg>`;
-  el.append(h("div",{class:"ring-n"}, total ? `${Math.round(p * 100)}%` : "—")); return el;
-}
 const short = v => v == null ? "—" : Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(0)}K` : Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(Math.round(v));
-// shared hover tooltip for the small charts: month + value
-function hoverTip(wrap, marks, at){
-  const tip = h("div",{class:"lc-tip", hidden:true}); wrap.append(tip);
-  marks.forEach((m, i) => {
-    m.addEventListener("pointerenter", () => { const [x, y, label, val] = at(i), r = wrap.getBoundingClientRect();
-      tip.replaceChildren(h("div",{class:"small muted"}, label), h("b",{}, val)); tip.hidden = false;
-      tip.style.left = Math.min(Math.max(x * r.width, 50), r.width - 50) + "px"; tip.style.top = y * r.height + "px"; wrap.classList.add("hov"); m.classList.add("on"); });
-    m.addEventListener("pointerleave", () => { tip.hidden = true; m.classList.remove("on"); });
-  });
-}
-// last six months as a 2px line over a light area, the latest month marked
-function sparkline(rows, key, fmtv){
-  const pts = rows.filter(r => typeof r[key] === "number").slice(-6);
-  if (pts.length < 2) return h("div",{class:"spark empty-spark"},"Trend shows after two months");
-  const W = 240, H = 56, P = 6, vals = pts.map(p => p[key]);
-  let lo = Math.min(...vals), hi = Math.max(...vals); if (lo === hi){ lo -= 1; hi += 1; }
-  const x = i => P + (W - 2 * P) * i / (pts.length - 1), y = v => P + (H - 2 * P) * (1 - (v - lo) / (hi - lo));
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
-  const wrap = h("div",{class:"spark"});
-  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${line} L${x(pts.length - 1)},${H} L${x(0)},${H} Z" class="sp-area"/><path d="${line}" class="sp-line" vector-effect="non-scaling-stroke"/></svg>`;
-  // markers and hit areas sit in HTML so they stay round when the svg stretches
-  const marks = pts.map((p, i) => { const m = h("span",{class:"sp-hit" + (i === pts.length - 1 ? " end" : ""), style:`left:${x(i) / W * 100}%; top:${y(p[key]) / H * 100}%`}, h("i")); wrap.append(m); return m; });
-  hoverTip(wrap, marks, i => [x(i) / W, y(pts[i][key]) / H, monthLabel(pts[i].id, true), fmtv(pts[i][key])]);
-  return wrap;
-}
-function kpiStrip(rows){
-  const last = rows[rows.length - 1], prev = rows[rows.length - 2];
-  const tile = (n, label, key, fmtv, sub) => { const d = last && prev ? change(last[key], prev[key]) : null;
-    return h("div",{class:"kt"},
-      h("div",{class:"kt-h"}, h("span",{class:"kpi-n"}, n), h("span",{class:"kt-l"}, label)),
-      h("div",{class:"kt-row"}, h("div",{class:"kt-n"}, last ? fmtv(last[key]) : "—"),
-        d ? h("span",{class:"delta " + (d.up ? "up" : "down")}, `${d.up ? "▲" : "▼"} ${d.text}`) : null),
-      h("div",{class:"kt-s"}, sub(last)),
-      sparkline(rows, key, fmtv)); };
-  return h("div",{class:"kts"},
-    tile("1", "Growth · new followers", "igNewFollowers", signed, () => "Follows minus unfollows"),
-    tile("2", "Shares", "igShares", num, l => l?.igSaves != null ? `+ ${num(l.igSaves)} saves` : "Times posts were sent on"),
-    tile("3", "Conversion · link clicks", "igLinkClicks", num, l => l?.igClickRate != null ? `${l.igClickRate}% of ${num(l.igProfileVisits)} profile visits` : "Bio link taps"));
-}
-// views per month as bars (latest in full color), with interactions alongside as a number
-function reachCard(rows){
-  const pts = rows.filter(r => typeof r.igViews === "number").slice(-6), last = rows[rows.length - 1], prev = rows[rows.length - 2];
-  const stat = (label, key) => { const d = last && prev ? change(last[key], prev[key]) : null;
-    return h("div",{class:"reach-stat"}, h("span",{class:"kt-l"}, label), h("div",{class:"kt-row"}, h("b",{class:"reach-n"}, last ? short(last[key]) : "—"),
-      d ? h("span",{class:"delta " + (d.up ? "up" : "down")}, `${d.up ? "▲" : "▼"} ${d.text}`) : null)); };
-  const bars = h("div",{class:"bars"});
-  if (pts.length){
-    const hi = Math.max(...pts.map(p => p.igViews)) || 1;
-    const cols = pts.map((p, i) => h("div",{class:"bar-col" + (i === pts.length - 1 ? " end" : "")},
-      h("div",{class:"bar-track"}, h("div",{class:"bar", style:`height:${Math.max(4, p.igViews / hi * 100)}%`})), h("span",{class:"bar-m"}, monthLabel(p.id))));
-    bars.append(...cols);
-    hoverTip(bars, cols, i => [(i + .5) / pts.length, 1 - pts[i].igViews / hi * .8 - .2, monthLabel(pts[i].id, true), `${num(pts[i].igViews)} views`]);
-  } else bars.append(h("div",{class:"empty"},"No numbers yet"));
-  return h("div",{class:"card pad reach"},
-    h("div",{class:"reach-side"}, h("h3",{},"Overall reach"), stat("Total views", "igViews"), stat("Total interactions", "igInteractions")),
-    h("div",{class:"reach-chart"}, h("div",{class:"lbl"},"Views by month"), bars));
-}
 // the media team meeting, at the top of Home only on meeting days
 function meetingBar(){
   const d = nextMeeting(); if (!d || d !== today()) return null;
@@ -90,33 +28,94 @@ function chanTile([key, label, u]){
     h("span",{class:"chan-ic"}, icon(/^ig/.test(key) ? "instagram" : /^li/.test(key) ? "linkedin" : "link", 16)),
     h("span",{class:"chan-l"}, h("b",{}, brand), h("span",{}, kind.join(" ").replace(/^./, x => x.toUpperCase()))), h("span",{class:"chan-go", "aria-hidden":"true"},"↗"));
 }
+// the best post of the last 30 days (a winner gets 1.5× the engagement of a usual post), big, with its picture
+function winnerCard(){
+  const from = ymd(addDays(parse(today()), -30));
+  const rows = funnelRows().filter(r => r.date >= from);
+  const wins = [...new Map(rows.filter(r => r.winner).sort((a, b) => (b.index || 0) - (a.index || 0)).map(r => [r.c.id, r])).values()];
+  const r = wins[0];
+  if (!r){
+    const waiting = rows.filter(x => x.score == null).length;
+    return h("section",{class:"card hm-win empty-win"},
+      h("div",{class:"hm-win-b"}, h("span",{class:"hm-kicker"},"🏆 Winner · last 30 days"),
+        h("h3",{},"No winner yet"),
+        h("p",{class:"muted"}, "A winner gets 1.5× the engagement of a usual post. " + (waiting ? `${waiting} post${waiting === 1 ? " is" : "s are"} still collecting numbers.` : "Numbers come in 7 days after a post goes up.")),
+        h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => { S.anTab = "dashboard"; setView("analytics"); }},"See all posts"))));
+  }
+  const c = r.c, m = r.m || {}, pic = c.igThumb || firstThumb(c), url = safeUrl(c.postUrls?.[r.p] || c.postUrl);
+  const img = pic ? h("img",{src:pic, alt:"", loading:"lazy", referrerpolicy:"no-referrer"}) : null;
+  if (img) img.onerror = () => img.remove();
+  const stat = (n, l) => n == null ? null : h("div",{class:"hm-stat"}, h("b",{}, short(n)), h("span",{}, l));
+  return h("section",{class:"card hm-win"},
+    h("button",{class:"hm-pic", type:"button", onclick:() => openPerf(c.id), "aria-label":"See the numbers"}, img || h("span",{class:"hm-pic-ph"},"🏆")),
+    h("div",{class:"hm-win-b"},
+      h("span",{class:"hm-kicker"}, "🏆 Winner · last 30 days" + (wins.length > 1 ? ` · 1 of ${wins.length}` : "")),
+      h("h3",{}, c.title),
+      h("div",{class:"small muted"}, `${r.p} · ${fmtShort(r.date)}`),
+      r.index ? h("div",{class:"hm-x", title:explainIndex(r)}, h("b",{}, `${r.index.toFixed(1)}×`), h("span",{}," the engagement of a usual post")) : null,
+      h("div",{class:"hm-stats"}, stat(m.views, "views"), stat(m.likes, "likes"), stat(m.shares, "shares"), stat(m.saves, "saves")),
+      h("div",{class:"row tight"},
+        h("button",{class:"btn sm", type:"button", onclick:() => openPerf(c.id)},"See the numbers"),
+        url ? h("a",{class:"btn sm ghost", href:url, target:"_blank", rel:"noopener"},`Open on ${r.p} ↗`) : null,
+        wins.length > 1 ? linkBtn(`All ${wins.length} winners`, () => { S.anTab = "dashboard"; setView("analytics"); }) : null)));
+}
+// what's waiting on me: requests, my posts this week that aren't up, and posts I owe numbers for
+function todoCard(me, open, myPosts){
+  const owe = needsNumbers(true);
+  const postRow = c => h("button",{class:"item slim", type:"button", onclick:() => openItem(c.id)},
+    h("span",{class:"pf", style:`--c:${BRANDS[c.brand].c}`}, icon(PLATFORMS[c.platform].icon, 14)),
+    h("div",{class:"item-b"}, h("div",{class:"t"}, c.title), h("div",{class:"meta"}, `${daysUntil(c.publishDate) === 0 ? "Today" : fmtShort(c.publishDate)} · ${c.platforms.join(" + ")}`)));
+  const n = open.length + myPosts.length + owe.length;
+  return card("My to-do", linkBtn("+ Add a task", () => openTask(null)),
+    n ? h("div",{class:"list"},
+      ...myPosts.slice(0, 3).map(postRow),
+      ...open.slice(0, 4).map(t => taskRow(t)),
+      owe.length ? h("button",{class:"item slim", type:"button", onclick:() => { S.anTab = "sheet"; setView("analytics"); }},
+        h("span",{class:"pf", style:"--c:var(--accent)"}, icon("analytics", 14)),
+        h("div",{class:"item-b"}, h("div",{class:"t"}, `Add numbers to ${owe.length} post${owe.length === 1 ? "" : "s"}`), h("div",{class:"meta"},"Analytics → Sheet"))) : null)
+      : h("div",{class:"empty"},"Nothing waiting on you. 🎉"),
+    open.length > 4 ? h("div",{class:"more"}, linkBtn(`See all ${open.length} tasks`, () => { S.reqFilter = "mine"; setView("requests"); })) : null);
+}
+// everything that went up lately, newest first, so everyone knows
+function justUpCard(){
+  const ups = [];
+  for (const c of posts()) for (const p of c.platforms) if (chOf(c, p).state === "published")
+    ups.push({c, p, at:c.ch?.[p]?.publishedAt || (c.publishDate ? c.publishDate + "T12:00:00" : ""), url:safeUrl(c.postUrls?.[p] || c.ch?.[p]?.link || "")});
+  ups.sort((a, b) => b.at.localeCompare(a.at));
+  return card("Just went up", linkBtn("Open calendar", () => setView("calendar")),
+    ups.length ? h("div",{class:"list"}, ...ups.slice(0, 5).map(u => h("div",{class:"item slim hm-up"},
+      h("span",{class:"pf", style:`--c:${BRANDS[u.c.brand].c}`}, icon(PLATFORMS[u.p]?.icon || "link", 14)),
+      h("button",{class:"item-b link-plain", type:"button", onclick:() => openItem(u.c.id, u.p)}, h("div",{class:"t"}, u.c.title), h("div",{class:"meta"}, `${u.p} · ${u.at ? relTime(u.at) : ""}`)),
+      u.url ? h("a",{class:"hm-go", href:u.url, target:"_blank", rel:"noopener", "aria-label":`Open on ${u.p}`},"↗") : null)))
+      : h("div",{class:"empty"},"Nothing up yet."));
+}
+// this month's three numbers in one small card; the charts live on Analytics
+function numbersCard(chans){
+  const rows = kpiRows(), last = rows[rows.length - 1], prev = rows[rows.length - 2];
+  const one = (label, key, fmtv) => { const d = last && prev ? change(last[key], prev[key]) : null;
+    return h("div",{class:"hm-n"}, h("span",{class:"kt-l"}, label), h("div",{class:"kt-row"}, h("b",{}, last && last[key] != null ? fmtv(last[key]) : "—"),
+      d ? h("span",{class:"delta " + (d.up ? "up" : "down")}, `${d.up ? "▲" : "▼"} ${d.text}`) : null)); };
+  return card(last ? `Instagram · ${monthLabel(last.id, true)}` : "This month", linkBtn("Open analytics", () => setView("analytics")),
+    h("div",{class:"hm-ns"}, one("New followers", "igNewFollowers", signed), one("Views", "igViews", short), one("Shares", "igShares", num), one("Link clicks", "igLinkClicks", num)),
+    last ? null : h("p",{class:"small muted pad-x"},"Add this month's numbers on Analytics."),
+    chans.length ? h("div",{class:"chan"}, ...chans.map(chanTile)) : null);
+}
 function viewHome(){
   const me = S.team.find(t => t.id === S.meId);
   if (!me) return [h("div",{class:"hello"}, h("h1",{},"Welcome!"), h("p",{},"Your account isn't linked to a team card yet. Ask an admin to add your email on the Access page."))];
-  const mine = S.tasks.filter(isMyTask), open = mine.filter(t => !t.done).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
-  const doneRecent = mine.filter(t => t.done && (t.doneAt || "") >= ymd(addDays(parse(today()), -30))).length;
-  const myPosts = posts().filter(c => ownersFor(c).includes(me.id) && !isDone(c) && c.publishDate && daysUntil(c.publishDate) <= 7);
-  const published = posts().filter(isDone).sort((a, b) => (b.publishDate || "").localeCompare(a.publishDate || "")).slice(0, 3);
-  const rows = kpiRows();
+  const open = S.tasks.filter(isMyTask).filter(t => !t.done).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+  const myPosts = posts().filter(c => ownersFor(c).includes(me.id) && !isDone(c) && c.publishDate && daysUntil(c.publishDate) >= 0 && daysUntil(c.publishDate) <= 7)
+    .sort((a, b) => a.publishDate.localeCompare(b.publishDate));
+  const todayN = posts().filter(c => c.publishDate === today()).length;
   const chans = CHANNELS.map(([key, label, def]) => [key, label, channelUrl(key, def)]).filter(([, , u]) => u);
+  const bits = [todayN ? `${todayN} going up today` : "Nothing going up today", open.length ? `${open.length} task${open.length === 1 ? "" : "s"} for you` : null].filter(Boolean);
   return [
-    h("div",{class:"hello"}, h("h1",{}, `Hi ${me.name.split(/\s+/)[0]}`),
-      h("p",{}, open.length || myPosts.length ? `${open.length} open task${open.length === 1 ? "" : "s"} and ${myPosts.length} post${myPosts.length === 1 ? "" : "s"} going up this week.` : "You're all caught up.")),
+    h("div",{class:"hello"}, h("h1",{}, `Hi ${me.name.split(/\s+/)[0]}`), h("p",{}, bits.join(" · ") + ".")),
     meetingBar(),
-    section("Performance", rows.length ? `Instagram · ${monthLabel(rows[rows.length - 1].id, true)}${rows.length > 1 ? " vs " + monthLabel(rows[rows.length - 2].id) : ""}` : "Instagram · add this month's numbers on Analytics",
-      linkBtn("Open analytics", () => setView("analytics")), kpiStrip(rows), reachCard(rows)),
+    h("div",{class:"hm-top"}, winnerCard(), todoCard(me, open, myPosts)),
     section("This week", "What goes live Monday to Sunday", h("div",{class:"row tight"}, isAdmin() ? linkBtn("Meeting schedule", openMeetingSchedule) : null, linkBtn("Open calendar", () => setView("calendar"))),
       h("div",{class:"card week-card"}, weekAgenda(posts(), 0))),
-    section("My work & channels", null, null, h("div",{class:"grid2"},
-      card("My work", linkBtn("+ Add my task", () => openTask(null)),
-        h("div",{class:"work"}, ring(doneRecent, doneRecent + open.length), h("div",{}, h("div",{class:"big"}, open.length), h("div",{class:"muted small"}, `open · ${doneRecent} done in the last 30 days`))),
-        h("div",{class:"list"}, ...(open.length ? open.slice(0, 4).map(t => taskRow(t)) : [h("div",{class:"empty"},"Nothing waiting on you.")])),
-        open.length > 4 ? h("div",{class:"more"}, linkBtn(`See all ${open.length}`, () => { S.reqFilter = "mine"; setView("requests"); })) : null),
-      h("div",{class:"stack"},
-        card("Our channels", null,
-          h("div",{class:"chan"}, ...chans.map(chanTile)),
-          published.length ? h("div",{class:"list chan-recent"}, h("div",{class:"lbl pad-x"},"Recently published"), ...published.map(c => h("button",{class:"item slim", type:"button", onclick:() => openItem(c.id)},
-            h("span",{class:"pf", style:`--c:${BRANDS[c.brand].c}`}, icon(PLATFORMS[c.platform].icon, 14)), h("div",{class:"item-b"}, h("div",{class:"t"}, c.title), h("div",{class:"meta"}, `${c.platforms.join(" + ")} · ${fmtShort(c.publishDate)}`))))) : null))))
+    h("div",{class:"hm-bottom"}, justUpCard(), numbersCard(chans))
   ];
 }
 
