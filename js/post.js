@@ -27,16 +27,22 @@ export const timeText = (t, tz) => { if (!t) return ""; const [hh, mm] = t.split
 
 export const badge = (p, state) => h("span",{class:"cs cs-" + state}, chLabel(p, state));
 // the post's picture: the reel cover or the first file; an empty square when there are no files yet
-// the first file, or the channel's icon until there is one
+// the first file, or the channel's icon until there is one. A post that's up on Instagram shows the real post's
+// picture first; if a picture can't load (an expired Instagram link, a Drive file the viewer can't open), the next one is tried
 export function thumb(c, cls, p){
-  // the Drive files first; once it's on Instagram, the sync's picture of the real post
-  const m = (c.cover && {id:driveId(c.cover), url:c.cover}) || (c.media || [])[0] || (c.igThumb && {url:c.igThumb, kind:"image"}), src = thumbOf(m);
-  const ch = p || c.platforms[0];
+  const ch = p || c.platforms[0], drive = (c.cover && {id:driveId(c.cover), url:c.cover}) || (c.media || [])[0];
+  const up = ch === "Instagram" && chOf(c, "Instagram").state === "published";
+  const list = (up ? [c.igThumb, thumbOf(drive)] : [thumbOf(drive), c.igThumb]).filter(Boolean);
   const ph = () => h("span",{class:"th-ph ph-" + ch, "aria-hidden":"true"}, icon(PLATFORMS[ch].icon, cls === "md" ? 22 : cls === "xs" ? 11 : 16));
-  if (!src) return h("span",{class:"th " + (cls || "")}, ph());
-  const img = h("img",{src, alt:"", loading:"lazy", referrerpolicy:"no-referrer"});
-  img.onerror = () => img.replaceWith(ph());
-  return h("span",{class:"th " + (cls || "")}, img, m.kind === "video" && !c.cover ? h("span",{class:"th-vid"},"▶") : null);
+  const box = h("span",{class:"th " + (cls || "")});
+  const tryAt = i => {
+    if (i >= list.length){ box.replaceChildren(ph()); return; }
+    const img = h("img",{src:list[i], alt:"", loading:"lazy", referrerpolicy:"no-referrer"});
+    img.onerror = () => tryAt(i + 1);
+    box.replaceChildren(...[img, drive && drive.kind === "video" && list[i] !== c.igThumb && !c.cover ? h("span",{class:"th-vid"},"▶") : null].filter(Boolean));
+  };
+  tryAt(0);
+  return box;
 }
 const canWork = c => isAdmin() || ownersFor(c).includes(S.meId);
 const copy = async (text, what) => { try{ await navigator.clipboard.writeText(text || ""); toast(`${what} copied.`); }catch(e){ toast("Couldn't copy. Select the text and copy it."); } };

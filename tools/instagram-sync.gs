@@ -27,7 +27,7 @@
 const FIREBASE_PROJECT = "fiesta-hub-68418";
 const DAYS_BACK = 45;                    // only posts from the last 45 days are checked
 const THUMB_DAYS_BACK = 365;             // pictures for the calendar: the last year of posts
-const THUMB_REFRESH_DAYS = 3;            // Meta's image links expire; fetch them again this often
+const THUMB_REFRESH_DAYS = 1;            // Meta's image links expire after a few days; fetch them again daily
 const DEFAULT_OWNER = "esther";          // owner of posts the sync adds; recaps go to RECAP_OWNER (matches the hub's rules)
 const RECAP_OWNER = "gaia";
 
@@ -48,11 +48,13 @@ function setup(){
 function syncInstagram(){
   const token = renewToken(), ig = igUserId(token);
   const followers = graph(`/${ig}`, {fields:"followers_count"}, token).followers_count;
+  let thumbLogged = false;
   const since = Date.now() - DAYS_BACK * 864e5, thumbSince = Date.now() - THUMB_DAYS_BACK * 864e5, media = [], older = [];
-  let page = graph(`/${ig}/media`, {fields:"id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url", limit:50}, token);
+  let page = graph(`/${ig}/media`, {fields:"id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url,children{media_type,media_url,thumbnail_url}", limit:50}, token);
   while (page){
     for (const m of page.data || []){ const t = Date.parse(m.timestamp); if (t >= since) media.push(m); else if (t >= thumbSince) older.push(m); }
     const last = (page.data || []).slice(-1)[0];
+    if (!thumbLogged){ thumbLogged = true; const n = (page.data || []).filter(m => !m.thumbnail_url && !m.media_url && !(m.children && m.children.data)).length; if (n) Logger.log(`${n} recent posts came back without a picture link from Meta.`); }
     page = page.paging && page.paging.next && last && Date.parse(last.timestamp) >= thumbSince ? JSON.parse(UrlFetchApp.fetch(page.paging.next).getContentText()) : null;
   }
   const posts = listContent(), tz = Session.getScriptTimeZone();
@@ -105,8 +107,10 @@ function syncInstagram(){
 }
 
 // the post's picture: the cover for a reel or video, the first image otherwise; refreshed when it's old
+// (a carousel's own link can be missing, so its first slide is used; a reel with licensed music may only have the cover)
 function thumbPatch(post, m){
-  const url = m.thumbnail_url || m.media_url;
+  const first = ((m.children && m.children.data) || [])[0] || {};
+  const url = m.thumbnail_url || (m.media_type !== "VIDEO" && m.media_url) || first.thumbnail_url || first.media_url || m.media_url;
   if (!url) return {};
   const at = Date.parse(post.igThumbAt || 0) || 0;
   if (post.igThumb && Date.now() - at < THUMB_REFRESH_DAYS * 864e5) return {};
