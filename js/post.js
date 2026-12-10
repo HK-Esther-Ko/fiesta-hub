@@ -49,20 +49,21 @@ const canWork = c => isAdmin() || ownersFor(c).includes(S.meId);
 const copy = async (text, what) => { try{ await navigator.clipboard.writeText(text || ""); toast(`${what} copied.`); }catch(e){ toast("Couldn't copy. Select the text and copy it."); } };
 
 /* ---------- the window ---------- */
-let dlg, guard = null;   // guard: {dirty(), save()} while a card with unsaved changes is open
+let dlg, guard = null, freshPost = null;   // guard: {dirty(), save()} while a card with unsaved changes is open
 // closing with unsaved changes asks first: Discard, or Save draft (Esc and × both come here)
 function tryClose(){
   if (!guard || !guard.dirty()){ dlg.close(); return; }
   if (dlg.querySelector(".pm-confirm")) return;
   const box = h("div",{class:"pm-confirm", role:"alertdialog", "aria-label":"Unsaved changes"},
     h("div",{class:"pm-confirm-box"},
-      h("b",{},"Save your changes?"),
-      h("p",{class:"small muted"},"Save it as a draft to finish later. It stays on the calendar as Draft."),
+      h("b",{}, guard.fresh ? "Keep this new post?" : "Save your changes?"),
+      h("p",{class:"small muted"}, guard.fresh ? "Save it to finish later (it shows on the calendar), or don't save and it's removed."
+        : "Save it as a draft to finish later. Don't save keeps the post as it was."),
       h("div",{class:"row tight"},
         h("button",{class:"btn", type:"button", onclick:() => { box.remove(); }},"Keep editing"),
         h("span",{class:"grow"}),
-        h("button",{class:"btn danger", type:"button", onclick:() => { guard = null; dlg.close(); }},"Discard"),
-        h("button",{class:"btn primary", type:"button", onclick:async () => { const g = guard; guard = null; await g.save(); }},"Save draft"))));
+        h("button",{class:"btn danger", type:"button", onclick:async () => { const g = guard; guard = null; dlg.close(); if (g.discard) await g.discard(); }}, "Don't save"),
+        h("button",{class:"btn primary", type:"button", onclick:async () => { const g = guard; guard = null; await g.save(); }},"Save"))));
   dlg.append(box);
   box.querySelector(".btn.primary").focus();
 }
@@ -412,9 +413,14 @@ export function openItem(id, channel){
   if (!locked){
     const snap = () => JSON.stringify([cap.value, date.value, time.value, tz.value, fm?.value, cover?.value, tags?.value, loc?.value, collabs?.value, alt?.value, first?.value, feed?.checked, link.value]);
     const start = snap();
-    guard = {dirty:() => snap() !== start, save:async () => {
+    const fresh = freshPost === id;
+    guard = {fresh, dirty:() => fresh || snap() !== start,
+      // a post made a moment ago with New post → Continue: not saving removes it (and any files added to it)
+      discard:fresh ? async () => { freshPost = null; const c0 = S.content.find(q => q.id === id);
+        try{ await db.collection("content").doc(id).delete(); (c0?.media || []).filter(m => m.path).forEach(m => removeFile(m.path).catch(() => {})); toast("New post removed."); }catch(e){ toast(dbErr(e)); } } : null,
+      save:async () => {
       const b = bad(); if (b){ hint.textContent = b; return; }
-      try{ await saveCard(id, patchOf()); S.cardEdit = ""; closeModal(); toast("Draft saved."); }catch(e){ hint.textContent = dbErr(e); }
+      try{ await saveCard(id, patchOf()); if (freshPost === id) freshPost = null; S.cardEdit = ""; closeModal(); toast("Saved."); }catch(e){ hint.textContent = dbErr(e); }
     }};
   }
 }
@@ -537,6 +543,7 @@ export function openNewPost(day){
       showWeekOf(date.value);
       if (!compose){ closeModal(); toast("Plan saved."); return; }
       for (let i = 0; i < 40 && !S.content.some(x => x.id === id); i++) await new Promise(r => setTimeout(r, 100));
+      freshPost = id;
       openItem(id);
     }catch(e){ err.textContent = dbErr(e); }
   };
