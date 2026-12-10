@@ -140,7 +140,7 @@ export function openItem(id, channel){
   const files = textarea("pm-files", media.map(m => m.url).join("\n"), 2, "https://drive.google.com/file/d/…  (one link per line)");
   const cap = textarea("pm-cap", x.caption, 4, p === "Newsletter" ? "Subject line and what's in it" : "Write your caption…");
   const count = h("span",{class:"cap-n"});
-  const date = input("pm-date", x.date, {type:"date"}), time = input("pm-time", x.time, {type:"time", step:"300"});
+  const date = input("pm-date", x.date, {type:"date"}), time = input("pm-time", x.time, {type:"time"});
   const tz = select("pm-tz", TZS.some(([k]) => k === x.tz) ? TZS : [[x.tz, x.tz], ...TZS], x.tz);
   const fm = p !== "Newsletter" ? select("pm-fm", PLATFORMS[p].formats, c.formats[p]) : null;
   const cover = ig ? input("pm-cover", c.cover || "", {type:"url", placeholder:"Drive link to the cover image"}) : null;
