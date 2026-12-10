@@ -1,9 +1,10 @@
 {
   "firestore": { "rules": "firestore.rules" },
+  "storage": { "rules": "storage.rules" },
   "hosting": {
     "target": "hub",
     "public": ".",
-    "ignore": ["firebase.json", ".firebaserc", "firestore.rules", "**/.*", "**/node_modules/**", "desktop/**", "tools/**", "docs/**", "data-export/**", "brand/**",
+    "ignore": ["firebase.json", ".firebaserc", "firestore.rules", "storage.rules", "**/.*", "**/node_modules/**", "desktop/**", "tools/**", "docs/**", "data-export/**", "brand/**",
       "claude-artifact/**", "calendar-preview.html", "**/*.md", "**/*.xlsx", "**/*.txt", "**/*.docx", "**/*.pdf", "**/*.gs", "**/*.json"],
     "headers": [
       { "source": "**/*.@(js|css|html|webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },

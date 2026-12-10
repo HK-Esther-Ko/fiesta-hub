@@ -1,0 +1,33 @@
+rules_version = '2';
+// File storage for the hub: the pictures and videos chosen for each post.
+// Only people on the allowed list (Firestore allowed/{email}) can upload or view.
+// Keep the bootstrap list identical to ADMIN_EMAILS in config.js and firestore.rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function isMember() {
+      return signedIn() && (email() in ['rhdptmej0102@gmail.com']
+        || firestore.exists(/databases/(default)/documents/allowed/$(email())));
+    }
+    function isImage() { return request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif|gif)'); }
+    function isVideo() { return request.resource.contentType.matches('video/(mp4|quicktime)'); }
+    function sizeOk() {
+      return (isImage() && request.resource.size < 20 * 1024 * 1024)
+        || (isVideo() && request.resource.size < 300 * 1024 * 1024);
+    }
+
+    // posts/{postId}/{fileName}: files attached to one calendar post
+    match /posts/{postId}/{fileName} {
+      allow read: if isMember();
+      allow create: if isMember() && sizeOk();
+      allow delete: if isMember();
+      allow update: if false;
+    }
+
+    // everything else stays closed
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}

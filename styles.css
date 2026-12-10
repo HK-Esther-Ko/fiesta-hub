@@ -1121,6 +1121,33 @@ html{overflow-x:hidden}
 .pm-opts summary{cursor:pointer; font-weight:700; padding:7px 0}
 .pm-opts[open]{display:grid; gap:10px}
 .pm-hint{margin:0}
+/* the post's photos & videos: square tiles, upload tile last, drop anywhere on the strip */
+.ff{display:grid; gap:6px; font-weight:400}
+.ff-strip{display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:8px; padding:2px; border-radius:12px; transition:background .15s}
+.ff-strip.drop{background:var(--accent-soft); outline:2px dashed var(--accent); outline-offset:2px}
+.ff-t{position:relative; aspect-ratio:1; border-radius:10px; overflow:hidden; background:var(--sunken); border:1px solid var(--line)}
+.ff-t img,.ff-t video{width:100%; height:100%; object-fit:cover; display:block}
+.ff-t.up img,.ff-t.up .ff-name{opacity:.5}
+.ff-name{display:flex; align-items:center; justify-content:center; height:100%; padding:6px; font-size:11px; color:var(--muted); text-align:center; word-break:break-all}
+.ff-v{position:absolute; left:6px; bottom:6px; font-size:10px; color:#fff; background:rgba(0,0,0,.55); border-radius:999px; padding:1px 6px}
+.ff-i{position:absolute; left:6px; top:6px; font-size:11px; font-weight:800; color:#fff; background:rgba(0,0,0,.55); border-radius:999px; min-width:18px; text-align:center; padding:0 5px}
+.ff-bar{position:absolute; left:8px; right:8px; bottom:8px; height:5px; border-radius:3px; background:rgba(255,255,255,.7); overflow:hidden}
+.ff-bar i{display:block; height:100%; width:0; background:var(--accent); transition:width .2s}
+.ff-b{position:absolute; width:24px; height:24px; border-radius:50%; border:0; background:rgba(255,255,255,.92); color:#222; cursor:pointer; font-size:15px; line-height:1; display:grid; place-items:center; opacity:0; transition:opacity .15s; box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.ff-t:hover .ff-b,.ff-b:focus-visible{opacity:1}
+@media (hover:none){.ff-b{opacity:1}}
+.ff-x{top:5px; right:5px} .ff-l{bottom:5px; left:28px} .ff-r{bottom:5px; right:5px}
+.ff-add{aspect-ratio:1; border:1.5px dashed var(--line); border-radius:10px; background:none; color:var(--muted); cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font:inherit; font-size:12px; padding:6px; text-align:center}
+.ff-add.big{grid-column:1/-1; aspect-ratio:auto; min-height:108px; flex-direction:row; gap:10px; font-size:14px}
+.ff-add.big small{font-size:12px}
+.ff-add.big span::after{content:" ·"}
+.ff-add b{font-size:22px; line-height:1; color:var(--accent); font-weight:400}
+.ff-add small{font-size:10.5px}
+.ff-add:hover{border-color:var(--accent); color:var(--ink)}
+.ff-drive summary{cursor:pointer; font-size:12.5px; color:var(--muted); padding:2px 0}
+.ff-drive .row{margin-top:6px}
+.ff-st{margin:0}
+.ff-st:empty{display:none}
 .pm-acts{position:relative}
 .pm-dots{font-size:20px; line-height:1; color:var(--muted)}
 .pm-menu{position:absolute; right:36px; top:36px; z-index:5; min-width:200px; padding:6px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.12); display:grid}

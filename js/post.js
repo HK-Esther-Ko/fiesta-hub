@@ -7,6 +7,7 @@ import { S, db, h, icon, isAdmin, renderMain, ymd, parse, today, addDays, fmt, f
 import { threadList, composer, updateThreads } from "./chat.js";
 import { prepSection } from "./requests.js";
 import { perfSection, postPreview } from "./funnel.js";
+import { uploadFile, removeFile } from "../firebase.js";
 
 const CAP_MAX = {Instagram:2200, LinkedIn:3000};
 const TZS = [["America/Chicago","Central"],["America/New_York","Eastern"],["America/Denver","Mountain"],["America/Los_Angeles","Pacific"],["Asia/Seoul","Korea"]];
@@ -88,6 +89,9 @@ function missing(c, fm, media, y){
   const [lo, hi, kind] = NEED[fm] || [1, 10, null], out = [];
   if (media.length < lo || media.length > hi || (kind && !media.every(m => (m.kind || "image") === kind)))
     out.push(fm === "Carousel" ? "2 to 10 files" : fm === "Reel" ? "one video" : `one ${kind || "file"}`);
+  // feed pictures: Instagram takes 4:5 (tall) to 1.91:1 (wide)
+  if ((fm === "Photo" || fm === "Carousel") && media.some(m => m.kind !== "video" && m.w && m.h && (m.w / m.h < 0.79 || m.w / m.h > 1.92)))
+    out.push("pictures between 4:5 (tall) and 1.91:1 (wide)");
   if (!y.caption.trim()) out.push("a caption");
   if (!y.date) out.push("a date");
   if (!y.time) out.push("a time");
@@ -104,6 +108,104 @@ function parseFiles(text, old, fm){
   });
 }
 
+/* ---------- the files ---------- */
+// The post's pictures and videos, shared by every channel. Drop them in or pick them from the computer: they go to the hub's
+// own storage (members only) and are saved to the card straight away, so nobody needs access to the whole Drive.
+// A Drive link still works for files that are already there. Instagram only takes JPEG pictures up to 8 MB, so other
+// pictures (PNG, WebP, or anything very large) are turned into a JPEG before they go up.
+const IMG_OK = /^image\/(jpeg|png|webp|gif|heic|heif)$/, VID_OK = /^video\/(mp4|quicktime)$/;
+const MB = 1024 * 1024;
+async function asJpeg(f){
+  if (f.type === "image/jpeg" && f.size <= 8 * MB) return f;
+  let bmp;
+  try{ bmp = await createImageBitmap(f); }catch(e){ throw new Error("This browser can't open that picture. Save it as a JPG and try again."); }
+  const k = Math.min(1, 2160 / Math.max(bmp.width, bmp.height));
+  const cv = Object.assign(document.createElement("canvas"), {width:Math.round(bmp.width * k), height:Math.round(bmp.height * k)});
+  const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9));
+  return new File([blob], f.name.replace(/\.\w+$/, "") + ".jpg", {type:"image/jpeg"});
+}
+const sizeOf = f => new Promise(res => {
+  if (f.type.startsWith("video/")){ const v = document.createElement("video"); v.preload = "metadata";
+    v.onloadedmetadata = () => { res({w:v.videoWidth, h:v.videoHeight, sec:Math.round(v.duration)}); URL.revokeObjectURL(v.src); }; v.onerror = () => res({}); v.src = URL.createObjectURL(f); }
+  else createImageBitmap(f).then(b => res({w:b.width, h:b.height}), () => res({}));
+});
+
+function filesField(id, initial, locked, onChange){
+  const list = initial.map(m => ({...m}));
+  const bars = new Map();                               // file being uploaded → its progress bar
+  const status = h("p",{class:"small muted ff-st", role:"status"});
+  const pick = h("input",{type:"file", accept:"image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime", multiple:true, hidden:true});
+  const strip = h("div",{class:"ff-strip"});
+  const clean = () => list.filter(m => !bars.has(m));
+  const persist = async () => { try{ await saveCard(id, {media:clean()}); }catch(e){ status.textContent = dbErr(e); } onChange(); };
+
+  const pic = m => {
+    if (m.kind === "video" && m.src === "upload") return h("video",{src:m.url, preload:"metadata", muted:true});
+    const src = thumbOf(m);
+    if (!src || bars.has(m)) return h("span",{class:"ff-name"}, m.kind === "video" ? "▶" : "", m.name || "File");
+    const img = h("img",{src, alt:m.name || "", loading:"lazy", referrerpolicy:"no-referrer"});
+    img.onerror = () => img.replaceWith(h("span",{class:"ff-name"}, m.kind === "video" ? "▶ " : "", m.name || "Drive file"));
+    return img;
+  };
+  const paint = () => {
+    strip.replaceChildren(...list.map((m, i) => h("div",{class:"ff-t" + (bars.has(m) ? " up" : "")},
+      pic(m), m.kind === "video" ? h("span",{class:"ff-v"},"▶") : null,
+      list.length > 1 ? h("span",{class:"ff-i"}, i + 1) : null,
+      bars.get(m) || null,
+      !locked && !bars.has(m) && i > 0 ? h("button",{class:"ff-b ff-l", type:"button", "aria-label":"Move earlier", onclick:() => move(i, -1)},"‹") : null,
+      !locked && !bars.has(m) && i < list.length - 1 ? h("button",{class:"ff-b ff-r", type:"button", "aria-label":"Move later", onclick:() => move(i, 1)},"›") : null,
+      !locked && !bars.has(m) ? h("button",{class:"ff-b ff-x", type:"button", "aria-label":"Remove " + (m.name || "file"), onclick:() => remove(i)},"×") : null)),
+      locked ? null : h("button",{class:"ff-add" + (list.length ? "" : " big"), type:"button", onclick:() => pick.click()}, h("b",{},"+"), h("span",{}, list.length ? "Add more" : "Add photos or videos"), h("small",{},"or drop them here")));
+  };
+  const move = async (i, d) => { const [m] = list.splice(i, 1); list.splice(i + d, 0, m); paint(); await persist(); };
+  const remove = async i => {
+    const [m] = list.splice(i, 1); paint(); await persist();
+    if (m.path) removeFile(m.path).catch(() => {});   // the stored copy goes too; a Drive file stays in Drive
+  };
+  const add = async files => {
+    status.textContent = "";
+    for (const f0 of files){
+      const video = VID_OK.test(f0.type);
+      if (!video && !IMG_OK.test(f0.type)){ status.textContent = `${f0.name}: use JPG, PNG, WebP or HEIC pictures, or MP4 / MOV videos.`; continue; }
+      if (video && f0.size > 300 * MB){ status.textContent = `${f0.name} is over 300 MB. Instagram takes reels up to 300 MB.`; continue; }
+      const m = {name:f0.name, kind:video ? "video" : "image"};
+      const bar = h("span",{class:"ff-bar"}, h("i",{}));
+      bars.set(m, bar); list.push(m); paint();
+      try{
+        const f = video ? f0 : await asJpeg(f0);
+        const dim = await sizeOf(f);
+        const path = `posts/${id}/${Date.now().toString(36)}-${f.name.replace(/[^\w.-]+/g, "_").slice(-80)}`;
+        const r = await uploadFile(path, f, x => { bar.firstChild.style.width = Math.round(x * 100) + "%"; });
+        Object.assign(m, {url:r.url, path:r.path, src:"upload", name:f.name, type:f.type, size:f.size, ...dim});
+        bars.delete(m);
+      }catch(e){
+        bars.delete(m); list.splice(list.indexOf(m), 1);
+        status.textContent = `${f0.name} didn't upload. ` + (e.code === "storage/unauthorized" ? "Only people on the hub's list can add files." : e.message || "");
+      }
+      paint(); await persist();
+    }
+  };
+  pick.onchange = () => { add([...pick.files]); pick.value = ""; };
+  if (!locked){
+    strip.addEventListener("dragover", ev => { ev.preventDefault(); strip.classList.add("drop"); });
+    strip.addEventListener("dragleave", () => strip.classList.remove("drop"));
+    strip.addEventListener("drop", ev => { ev.preventDefault(); strip.classList.remove("drop"); add([...ev.dataTransfer.files]); });
+  }
+  // a file that's already in Drive
+  const linkIn = input("pm-files", "", {type:"url", placeholder:"https://drive.google.com/file/d/…"});
+  const addLink = async () => {
+    const u = linkIn.value.trim(); if (!u) return;
+    if (!safeUrl(u)){ status.textContent = "Links need to start with https://"; return; }
+    list.push(...parseFiles(u, list, "")); linkIn.value = ""; paint(); await persist();
+  };
+  linkIn.addEventListener("keydown", ev => { if (ev.key === "Enter"){ ev.preventDefault(); addLink(); } });
+  const drive = locked ? null : h("details",{class:"ff-drive"}, h("summary",{},"Add a Drive link instead"),
+    h("div",{class:"row tight"}, linkIn, h("button",{class:"btn sm", type:"button", onclick:addLink},"Add")));
+  paint();
+  return {el:h("div",{class:"ff"}, strip, pick, drive, status), get:clean, busy:() => bars.size > 0};
+}
+
 /* ---------- the card ---------- */
 export function openItem(id, channel){
   if (!id){ openNewPost(); return; }
@@ -116,7 +218,7 @@ export function openItem(id, channel){
   const showForm = work && (x.state !== "published" || S.cardEdit === `${id}|${p}`);
 
   // left: the live post once it's up, else the files
-  const left = (x.state === "published" && postPreview({...c, platforms:[p]}, false)) || filesPreview(c);
+  const leftBox = h("div",{class:"pm-left"}, (x.state === "published" && postPreview({...c, platforms:[p]}, false)) || filesPreview(c));
   // channel switcher when the post goes to more than one channel
   const tabs = c.platforms.length > 1 ? h("div",{class:"row tight pm-tabs"}, ...c.platforms.map(q => h("button",{class:"btn sm pm-tab" + (q === p ? " active" : ""), type:"button", onclick:() => reopen(q)},
     icon(PLATFORMS[q].icon, 13), q, " ", badge(q, chOf(c, q).state)))) : null;
@@ -126,7 +228,7 @@ export function openItem(id, channel){
 
   if (!showForm){
     const when = x.date ? (x.state === "published" ? `${p === "Newsletter" ? "Sent" : "Published"} · ${fmt(x.date)}` : `${fmt(x.date)}${x.time ? " · " + timeText(x.time, x.tz) : ""}`) : "No date yet";
-    modal(c.title, [h("div",{class:"pm-detail"}, h("div",{class:"pm-left"}, left), h("div",{class:"pm-fields"}, tabs, head,
+    modal(c.title, [h("div",{class:"pm-detail"}, leftBox, h("div",{class:"pm-fields"}, tabs, head,
       h("p",{class:"sub"}, when), x.caption ? h("p",{class:"pm-cap"}, x.caption) : h("p",{class:"muted small"},"No caption saved."),
       x.link ? h("a",{class:"btn sm", href:x.link, target:"_blank", rel:"noopener"}, icon(PLATFORMS[p].icon, 13), `View on ${p} ↗`) : null,
       ))],
@@ -137,7 +239,7 @@ export function openItem(id, channel){
 
   const locked = x.state === "scheduled";
   const media = (c.media || []).slice();
-  const files = textarea("pm-files", media.map(m => m.url).join("\n"), 2, "https://drive.google.com/file/d/…  (one link per line)");
+  const ff = filesField(id, media, locked, () => { if (x.state !== "published") leftBox.replaceChildren(filesPreview({...c, media:ff.get()})); paint(); });
   const cap = textarea("pm-cap", x.caption, 4, p === "Newsletter" ? "Subject line and what's in it" : "Write your caption…");
   const count = h("span",{class:"cap-n"});
   const date = input("pm-date", x.date, {type:"date"}), time = input("pm-time", x.time, {type:"time"});
@@ -148,7 +250,7 @@ export function openItem(id, channel){
   const loc = ig ? input("pm-loc", x.location || "", {placeholder:"e.g. San Angelo, Texas"}) : null;
   const link = input("pm-link", x.link || "", {type:"url", placeholder:p === "Newsletter" ? "Mailchimp archive link" : `https://www.${p.toLowerCase()}.com/…`});
   const hint = h("p",{class:"small muted pm-hint", role:"status"});
-  if (locked) [files, cap, date, time, tz, fm, cover, tags, loc, link].forEach(el => el && (el.disabled = true));
+  if (locked) [cap, date, time, tz, fm, cover, tags, loc, link].forEach(el => el && (el.disabled = true));
 
   const read = () => ({date:date.value, time:time.value, tz:tz.value, caption:cap.value});
   const fmNow = () => fm ? fm.value : c.formats[p];
@@ -156,13 +258,13 @@ export function openItem(id, channel){
     const y = {...read(), ...(extra || {})}, patch = {ch:{[p]:y}, postUrls:{[p]:link.value.trim()}};
     if (fm) patch.formats = {...c.formats, [p]:fm.value};
     if (ig){ y.tags = tags.value.split(/[,\s]+/).map(t => t.replace(/^@/, "")).filter(Boolean); y.location = loc.value.trim(); patch.cover = cover.value.trim(); }
-    patch.media = parseFiles(files.value, media, fmNow());
+    patch.media = ff.get();
     if (link.value.trim()) y.state = "published";
     return patch;
   };
   const bad = () => {
-    const urls = [...files.value.split(/\s+/), link.value.trim(), cover?.value.trim()].filter(Boolean);
-    return urls.some(u => !safeUrl(u)) ? "Links need to start with https://" : "";
+    const urls = [link.value.trim(), cover?.value.trim()].filter(Boolean);
+    return ff.busy() ? "Wait for the files to finish uploading." : urls.some(u => !safeUrl(u)) ? "Links need to start with https://" : "";
   };
   const save = async (extra, note) => {
     const b = bad(); if (b){ hint.textContent = b; return; }
@@ -172,7 +274,7 @@ export function openItem(id, channel){
   // the bottom buttons, by state
   const on = !!S.publishCfg?.instagram;
   const schedBtn = ig && !x.finishInApp ? h("button",{class:"btn primary", type:"button", onclick:async () => {
-    const y = read(), miss = missing(c, fmNow(), parseFiles(files.value, media, fmNow()), y);
+    const y = read(), miss = missing(c, fmNow(), ff.get(), y);
     if (miss.length){ hint.textContent = "To schedule, add " + miss.join(", ") + "."; return; }
     if (!on){ await save(null, "Saved. Auto-posting isn't switched on yet, so it stays Planned."); return; }
     await save({state:"scheduled", scheduledAt:zonedIso(y.date, y.time, y.tz), scheduledBy:S.meId || "", attempt:Math.random().toString(36).slice(2, 10), finishInApp:false},
@@ -184,14 +286,12 @@ export function openItem(id, channel){
     if (locked){ hint.textContent = `Goes up ${fmt(x.date)} · ${timeText(x.time, x.tz)}. To change it, cancel the schedule first.`; return; }
     if (!ig){ hint.textContent = p === "LinkedIn" ? "Post it on LinkedIn, then paste its link under Options. That marks it Published." : "Send it from Mailchimp, then paste the archive link under Options. That marks it Sent."; return; }
     if (x.finishInApp){ hint.textContent = "You'll add the music and post it from the Instagram app. It's marked Published once the hub sees it."; return; }
-    const miss = missing(c, fmNow(), parseFiles(files.value, media, fmNow()), read());
+    const miss = ff.busy() ? ["the files to finish uploading"] : missing(c, fmNow(), ff.get(), read());
     if (schedBtn) schedBtn.disabled = !!miss.length;
     hint.textContent = miss.length ? "To schedule, add " + miss.join(", ") + "." : on ? "Ready to schedule." : "Ready. Auto-posting isn't switched on yet, so Schedule only saves it for now.";
   };
-  [files, cap, date, time, fm].forEach(el => el && el.addEventListener("input", paint));
+  [cap, date, time, fm].forEach(el => el && el.addEventListener("input", paint));
   if (fm) fm.addEventListener("change", paint);
-  paint();
-
   const foot = locked ? [
       h("button",{class:"btn danger", type:"button", onclick:() => save({state:"planned", scheduledAt:null}, "Schedule cancelled. It's back to Planned.")},"Cancel schedule")]
     : [h("button",{class:"btn", type:"button", onclick:() => save()},"Save details"),
@@ -206,9 +306,9 @@ export function openItem(id, channel){
     (x.tags || []).length ? h("button",{class:"btn sm", type:"button", onclick:() => copy(x.tags.map(t => "@" + t).join(" "), "Usernames")},"Copy tags") : null) : null;
 
   modal(c.title, [h("div",{class:"pm-detail"},
-    h("div",{class:"pm-left"}, left),
+    leftBox,
     h("div",{class:"pm-fields"}, tabs, head,
-      lbl("Drive links", files, c.platforms.length > 1 ? h("small",{}," · shared by every channel") : null),
+      h("div",{class:"pm-l"}, h("span",{class:"pm-lt"}, "Photos & videos", c.platforms.length > 1 ? h("small",{}," · shared by every channel") : null), ff.el),
       lbl("Caption", cap, h("span",{class:"pm-x"}, sameCap, count)),
       finishTools,
       h("div",{class:"pm-pair"}, lbl(p === "Newsletter" ? "Send date" : "Publish date", date), lbl(`Time (${tzShort(tz.value)})`, time)),
@@ -221,17 +321,19 @@ export function openItem(id, channel){
           lbl("Time zone", tz),
           lbl("Link once it's up", link))),
       hint))], foot, menu);
+  paint();
 }
 
 // the files that will be posted (cover first for a reel), with arrows when there are several
 function filesPreview(c){
   const list = [...(c.cover ? [{id:driveId(c.cover), url:c.cover, name:"Cover", kind:"image", cover:true}] : []), ...(c.media || [])];
-  if (!list.length) return h("div",{class:"mp empty"}, h("div",{class:"mp-empty"}, h("b",{},"No media yet"), h("span",{},"Add the Drive links when the files are ready.")));
+  if (!list.length) return h("div",{class:"mp empty"}, h("div",{class:"mp-empty"}, h("b",{},"No media yet"), h("span",{},"Add the photos and videos when they're ready.")));
   let at = 0;
   const big = h("div",{class:"mp-big"});
   const show = i => { at = i; const m = list[i], src = thumbOf(m);
-    const img = src ? h("img",{src, alt:m.name || "", referrerpolicy:"no-referrer"}) : null;
-    const file = () => h("a",{class:"mp-file", href:safeUrl(m.url) || null, target:"_blank", rel:"noopener"}, m.kind === "video" ? "▶ Video" : "File", h("small",{},"Open in Drive ↗"));
+    const img = m.kind === "video" && m.src === "upload" ? h("video",{src:m.url, controls:true, preload:"metadata", playsinline:true})
+      : src ? h("img",{src, alt:m.name || "", referrerpolicy:"no-referrer"}) : null;
+    const file = () => h("a",{class:"mp-file", href:safeUrl(m.url) || null, target:"_blank", rel:"noopener"}, m.kind === "video" ? "▶ Video" : "File", h("small",{}, m.src === "upload" ? "Open ↗" : "Open in Drive ↗"));
     if (img) img.onerror = () => img.replaceWith(file());
     big.replaceChildren(...[img || file(), m.cover ? h("span",{class:"mp-tag"},"Cover") : null,
       list.length > 1 ? h("span",{class:"mp-count"}, `${i + 1} / ${list.length}`) : null].filter(Boolean)); };

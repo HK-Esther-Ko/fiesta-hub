@@ -9,11 +9,13 @@ import {
   getFirestore, collection as fsCollection, doc as fsDoc, setDoc, updateDoc, deleteDoc, getDoc, getDocs,
   onSnapshot as fsOnSnapshot, query as fsQuery, orderBy as fsOrderBy, limit as fsLimit, where as fsWhere, FieldPath, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getStorage, ref as stRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, ADMIN_EMAILS } from "./config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const fs = getFirestore(app);
+const st = getStorage(app);
 
 const wrapDoc = s => ({ id: s.id, exists: s.exists(), data: () => s.data() });
 const wrapQuery = s => ({ docs: s.docs.map(wrapDoc), size: s.size, empty: s.empty });
@@ -56,6 +58,17 @@ function colRef(c){
     add: async data => { const r = fsDoc(c); await setDoc(r, data); return docRef(r); }
   };
 }
+
+// file storage (storage.rules: members only, images < 20 MB, videos < 300 MB, under posts/{postId}/)
+// → {url, path}; onProgress gets 0..1
+export function uploadFile(path, file, onProgress){
+  return new Promise((resolve, reject) => {
+    const r = stRef(st, path), task = uploadBytesResumable(r, file, {contentType:file.type, cacheControl:"public,max-age=31536000"});
+    task.on("state_changed", s => onProgress && onProgress(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), reject,
+      async () => { try{ resolve({url:await getDownloadURL(r), path}); }catch(e){ reject(e); } });
+  });
+}
+export const removeFile = path => deleteObject(stRef(st, path));
 
 export const db = { collection: p => colRef(fsCollection(fs, p)), doc: p => docRef(fsDoc(fs, p)) };
 // delete every message in one chat thread (admins only, per the rules); returns how many went
