@@ -7,6 +7,11 @@ import { S, h, icon, isAdmin, registerView, renderMain, setView, ymd, parse, tod
 import { openMeeting } from "./meeting.js";
 import { openItem, openNewPost, openPlanWeek, openEvent, badge, thumb, timeText, mondayOf } from "./post.js";
 export { openItem };
+// a drawn chevron, centred in its button (the ‹ › characters sit low in most fonts)
+const chev = d => { const n = "http://www.w3.org/2000/svg", svg = document.createElementNS(n, "svg"), path = document.createElementNS(n, "path");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "18"); svg.setAttribute("height", "18"); svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", d); path.setAttribute("fill", "none"); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "2.2");
+  path.setAttribute("stroke-linecap", "round"); path.setAttribute("stroke-linejoin", "round"); svg.append(path); return svg; };
 
 // one entry per post per channel, on that channel's date
 const entries = () => posts().flatMap(c => c.platforms.map(p => ({c, p, x:chOf(c, p)}))).filter(e => e.x.date);
@@ -83,7 +88,7 @@ function gridView(list){
 function viewCalendar(){
   const v = calView(), list = entries();
   if (v !== "month" && !S.calDay) S.calDay = today();
-  const first = mondayOf(anchor()), last = ymd(addDays(parse(first), 6)), nextMon = ymd(addDays(parse(mondayOf(today())), 7));
+  const first = mondayOf(anchor()), last = ymd(addDays(parse(first), 6));
   const period = v === "month" ? S.month.toLocaleDateString("en-US",{month:"long", year:"numeric"}) : v === "grid" ? "Instagram feed preview"
     : `${fmtShort(first)} – ${fmtShort(last)}, ${last.slice(0, 4)}`;
   const move = n => () => {
@@ -98,9 +103,9 @@ function viewCalendar(){
       isAdmin() ? h("div",{class:"row"}, h("button",{class:"btn", type:"button", onclick:() => openNewPost(v === "list" && anchor() > today() ? anchor() : today())},"+ New post"),
         h("button",{class:"btn primary", type:"button", onclick:() => openPlanWeek(openPlanner)},"Plan next week")) : null),
     h("div",{class:"spread cal-controls"},
-      h("div",{class:"row tight"}, h("button",{class:"icon-btn", type:"button", "aria-label":"Previous", onclick:move(-1)},"‹"),
-        h("button",{class:"icon-btn", type:"button", "aria-label":"Next", onclick:move(1)},"›"), h("h3",{class:"cal-period"}, period)),
-      h("div",{class:"row tight"}, h("button",{class:"btn sm", type:"button", onclick:() => { S.calView = "list"; go(nextMon); }},"Next week"), views)),
+      h("div",{class:"row tight"}, h("button",{class:"icon-btn", type:"button", "aria-label":"Previous", onclick:move(-1)}, chev("M15 6l-6 6 6 6")),
+        h("button",{class:"icon-btn", type:"button", "aria-label":"Next", onclick:move(1)}, chev("M9 6l6 6-6 6")), h("h3",{class:"cal-period"}, period)),
+      views),
     v === "month" ? monthView(list) : v === "grid" ? gridView(list) : listView(list)
   ];
 }

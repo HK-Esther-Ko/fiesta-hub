@@ -160,18 +160,19 @@ export function normItem(c){
 // Stored under ch.<Platform> = {date, time, tz, caption, state, finishInApp, scheduledAt, tags[], location}.
 // The files (media[], cover) are shared by every channel of the post. Older posts have none of this; they read
 // through chOf() so every view sees one shape:
-//   planned   → on the calendar, nothing is set to go out by itself (files and caption can be missing)
+//   planned   → on the calendar, nothing is set to go out by itself; nothing written or added yet
+//   draft     → the same, but a caption or files are already there (shown so you can pick it up later)
 //   scheduled → the hub's publisher will post it at scheduledAt (only Instagram, only after Schedule succeeded)
 //   finish    → an Instagram reel someone finishes and posts in the Instagram app (music); the date is the plan
 //   published → it's up: the link is on the post
 export const TZ = "America/Chicago";
-export const CH_LABEL = {planned:"Planned", scheduled:"Scheduled", finish:"Finish in Instagram", published:"Published"};
+export const CH_LABEL = {planned:"Planned", draft:"Draft", scheduled:"Scheduled", finish:"Finish in Instagram", published:"Published"};
 export const chLabel = (p, st) => st === "published" && p === "Newsletter" ? "Sent" : CH_LABEL[st];
 export function chOf(c, p){
   const x = c.ch?.[p] || {}, link = safeUrl(c.postUrls?.[p]);
   const legacyDone = !c.ch?.[p] && c.status === "published";
   const state = link || legacyDone || x.state === "published" ? "published" : x.state === "scheduled" || x.state === "publishing" ? "scheduled"
-    : p === "Instagram" && x.finishInApp ? "finish" : "planned";
+    : p === "Instagram" && x.finishInApp ? "finish" : x.caption || (c.media || []).length ? "draft" : "planned";
   return {...x, state, link, date:x.date || c.publishDate || "", time:x.time || "", tz:x.tz || TZ, caption:x.caption ?? (c.platforms?.length === 1 ? c.notes || "" : "")};
 }
 // one entry per post per day: a post going to Instagram on Tue and LinkedIn on Thu shows on both days
@@ -184,7 +185,7 @@ export function chDays(c){
 export function rollupStatus(c){
   const states = c.platforms.map(p => chOf(c, p).state);
   if (states.every(s => s === "published")) return "published";
-  return states.some(s => s !== "planned") || (c.media || []).length || c.platforms.some(p => chOf(c, p).caption) ? "doing" : "todo";
+  return states.some(s => s !== "planned" && s !== "draft") || (c.media || []).length || c.platforms.some(p => chOf(c, p).caption) ? "doing" : "todo";
 }
 // a Drive file link → its id; the thumbnail loads with the viewer's own Google sign-in
 export const driveId = u => (String(u || "").match(/(?:\/d\/|[?&]id=)([A-Za-z0-9_-]{20,})/) || [])[1] || "";

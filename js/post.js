@@ -49,10 +49,27 @@ const canWork = c => isAdmin() || ownersFor(c).includes(S.meId);
 const copy = async (text, what) => { try{ await navigator.clipboard.writeText(text || ""); toast(`${what} copied.`); }catch(e){ toast("Couldn't copy. Select the text and copy it."); } };
 
 /* ---------- the window ---------- */
-let dlg;
+let dlg, guard = null;   // guard: {dirty(), save()} while a card with unsaved changes is open
+// closing with unsaved changes asks first: Discard, or Save draft (Esc and × both come here)
+function tryClose(){
+  if (!guard || !guard.dirty()){ dlg.close(); return; }
+  if (dlg.querySelector(".pm-confirm")) return;
+  const box = h("div",{class:"pm-confirm", role:"alertdialog", "aria-label":"Unsaved changes"},
+    h("div",{class:"pm-confirm-box"},
+      h("b",{},"Save your changes?"),
+      h("p",{class:"small muted"},"Save it as a draft to finish later. It stays on the calendar as Draft."),
+      h("div",{class:"row tight"},
+        h("button",{class:"btn", type:"button", onclick:() => { box.remove(); }},"Keep editing"),
+        h("span",{class:"grow"}),
+        h("button",{class:"btn danger", type:"button", onclick:() => { guard = null; dlg.close(); }},"Discard"),
+        h("button",{class:"btn primary", type:"button", onclick:async () => { const g = guard; guard = null; await g.save(); }},"Save draft"))));
+  dlg.append(box);
+  box.querySelector(".btn.primary").focus();
+}
 // menu: the rarely used actions, behind a ⋯ button next to the title ([label, onclick, danger])
 export function modal(title, body, foot, menu){
-  if (!dlg){ dlg = h("dialog",{class:"pmodal"}); document.body.append(dlg); }
+  if (!dlg){ dlg = h("dialog",{class:"pmodal"}); document.body.append(dlg); dlg.addEventListener("cancel", ev => { ev.preventDefault(); tryClose(); }); }
+  guard = null;
   const items = (menu || []).filter(Boolean);
   const pop = items.length ? h("div",{class:"pm-menu", role:"menu", hidden:true}, ...items.map(([l, fn, danger]) =>
     h("button",{class:"pm-mi" + (danger ? " danger" : ""), type:"button", role:"menuitem", onclick:() => { pop.hidden = true; fn(); }}, l))) : null;
@@ -61,7 +78,7 @@ export function modal(title, body, foot, menu){
   dlg.onclick = ev => { if (pop && !pop.hidden && !pop.contains(ev.target)) pop.hidden = true; };
   dlg.replaceChildren(
     h("header",{class:"pm-head"}, h("h2",{}, title), h("div",{class:"row tight pm-acts"}, dots, pop,
-      h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:() => dlg.close()}, icon("close", 18)))),
+      h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close", onclick:tryClose}, icon("close", 18)))),
     h("div",{class:"pm-body"}, ...body.filter(Boolean)),
     foot ? h("footer",{class:"pm-foot"}, ...foot.filter(Boolean)) : null);
   if (!dlg.open) dlg.showModal();
@@ -346,7 +363,7 @@ export function openItem(id, channel){
   if (fm) fm.addEventListener("change", paint);
   const foot = locked ? [
       h("button",{class:"btn danger", type:"button", onclick:() => save({state:"planned", scheduledAt:null}, "Schedule cancelled. It's back to Planned.")},"Cancel schedule")]
-    : [h("button",{class:"btn", type:"button", onclick:() => save()},"Save details"),
+    : [h("button",{class:"btn", type:"button", onclick:() => save(null, "Draft saved.")},"Save draft"),
       x.finishInApp ? h("button",{class:"btn", type:"button", onclick:() => save({finishInApp:false}, "Back to posting from the hub.")},"Post from the hub instead") : null,
       schedOpen, nowBtn];
   // rarely used: finishing a reel in the Instagram app (music)
@@ -384,6 +401,14 @@ export function openItem(id, channel){
       schedPanel,
       hint))], foot, menu);
   paint();
+  if (!locked){
+    const snap = () => JSON.stringify([cap.value, date.value, time.value, tz.value, fm?.value, cover?.value, tags?.value, loc?.value, collabs?.value, alt?.value, first?.value, feed?.checked, link.value]);
+    const start = snap();
+    guard = {dirty:() => snap() !== start, save:async () => {
+      const b = bad(); if (b){ hint.textContent = b; return; }
+      try{ await saveCard(id, patchOf()); S.cardEdit = ""; closeModal(); toast("Draft saved."); }catch(e){ hint.textContent = dbErr(e); }
+    }};
+  }
 }
 
 // the files that will be posted (cover first for a reel), with arrows when there are several
