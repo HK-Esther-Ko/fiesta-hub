@@ -87,7 +87,14 @@ function viewAnalytics(){
   if (tab === "linkedin"){ S.fnPlat = "LinkedIn";
     return [head, nav, soon("linkedin","LinkedIn analytics are coming soon","We're deciding how to bring LinkedIn's numbers in. Until then you can still type them in below, or in a post's Numbers tab."),
       h("div",{class:"ax-head"}, h("h3",{},"LinkedIn sheet"), filterBar(funnelRows(), true)), ...viewSheet()]; }
-  if (tab === "newsletter") return [head, nav, ...viewNewsletter(), h("div",{class:"ax-sec-h nl-next"}, h("h3",{},"Plan the next issue")), ...viewNewsletterPicks()];
+  if (tab === "newsletter"){
+    // Results: how the issues did · Next issue: pick Instagram winners to feature (the writing itself happens in Mailchimp)
+    const ns = S.nlSub === "next" ? "next" : "results";
+    const nsub = h("nav",{class:"ax-subnav", "aria-label":"Newsletter"}, ...[["results","Results"],["next","Next issue"]].map(([k, l]) =>
+      h("button",{type:"button", "aria-current":k === ns ? "page" : null, onclick:() => { S.nlSub = k; renderMain(); }}, l)));
+    return ns === "results" ? [head, nav, ...viewNewsletter(nsub)]
+      : [head, nav, h("div",{class:"ax-subrow"}, nsub, h("span",{class:"ax-sub"},"Instagram winners to feature in the next issue · decide at the Wednesday meeting, write it in Mailchimp"), h("span")), ...viewNewsletterPicks()];
+  }
   // Instagram
   S.fnPlat = "Instagram";
   const sub = igSub(), {rows, scored} = filtered();

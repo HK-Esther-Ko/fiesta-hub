@@ -2,6 +2,7 @@
 // Filled from Mailchimp's "Detailed message performance" CSV (Analytics › Marketing dashboard › Compare message performance › Export)
 // until the API is connected. Import only adds or updates issues; it never deletes one.
 import { S, db, h, isAdmin, renderMain, toast, dbErr, parse } from "./core.js";
+import { newsletterNumbers } from "./funnel.js";
 
 export const NL_BRANDS = {"FIESTA Focus":"#e0622a", "FoundHERs HERald":"#c2477f"};
 const short = k => k === "FIESTA Focus" ? "ff" : "fh";
@@ -46,7 +47,7 @@ function importCsv(){
     const f = pick.files[0]; if (!f) return;
     try{
       const list = parseCsv(await f.text()), at = new Date().toISOString();
-      for (const {id, ...r} of list) await db.collection("newsletters").doc(id).set({...r, importedAt:at}, {merge:true});
+      for (const {id, ...r} of list) await db.collection("newsletters").doc(id).set({...r, importedAt:at, updatedAt:at}, {merge:true});
       toast(`${list.length} issue${list.length === 1 ? "" : "s"} updated from Mailchimp.`);
     }catch(e){ toast(e.message === "not mailchimp" ? "That isn't Mailchimp's message performance file." : dbErr(e)); }
   };
@@ -113,10 +114,10 @@ function performance(list, rk){
   ];
 }
 
-export function viewNewsletter(){
+export function viewNewsletter(subnav){
   const all = nlIssues();
   const right = isAdmin() ? h("button",{class:"btn", type:"button", onclick:importCsv, title:"Mailchimp › Analytics › Marketing dashboard › Compare message performance › Export"},"Import Mailchimp CSV") : null;
-  if (!all.length) return [h("section",{class:"ax-panel ax-soonbox"}, h("h3",{},"No issues yet"),
+  if (!all.length) return [h("div",{class:"ax-subrow"}, subnav, h("span"), right), h("section",{class:"ax-panel ax-soonbox"}, h("h3",{},"No issues yet"),
     h("p",{},"In Mailchimp: Analytics › Marketing dashboard › Compare message performance › Export. Then import that file here."), right)];
   const b = S.nlBrand && NL_BRANDS[S.nlBrand] ? S.nlBrand : null, list = all.filter(r => !b || r.brand === b);
   const key = METRICS.some(([k]) => k === S.nlKey) ? S.nlKey : "openRate";
@@ -135,11 +136,11 @@ export function viewNewsletter(){
         h("div",{}, h("span",{class:"ax-sub"},"Click rate"), h("b",{}, pct(last.clickRate)), vs(last.clickRate, avg(prev.map(r => r.clickRate).filter(v => v != null)))),
         h("div",{}, h("span",{class:"ax-sub"},"Delivered"), h("b",{}, num(last.delivered)), h("small",{class:"ax-sub"}, `${num(last.unsubs)} unsubscribed`))));
   });
-  const filt = h("nav",{class:"ax-subnav", "aria-label":"Newsletter"}, ...[[null,"Both"], ...Object.keys(NL_BRANDS).map(k => [k, k])].map(([k, l]) =>
-    h("button",{type:"button", "aria-current":k === b ? "page" : null, onclick:() => { S.nlBrand = k; renderMain(); }}, l)));
+  const filt = h("select",{class:"an-sel", "aria-label":"Newsletter", onchange:e => { S.nlBrand = e.target.value || null; renderMain(); }},
+    h("option",{value:""},"Both newsletters"), ...Object.keys(NL_BRANDS).map(k => h("option",{value:k}, k))); filt.value = b || "";
   const latest = all[all.length - 1];
   return [
-    h("div",{class:"ax-subrow"}, filt, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), h("div",{class:"row"}, range, right)),
+    h("div",{class:"ax-subrow"}, subnav, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), h("div",{class:"row"}, filt, range, right)),
     h("div",{class:"nl-strip"}, ...strip),
     ...performance(list, rk),
     h("section",{class:"ax-panel"},
@@ -152,6 +153,8 @@ export function viewNewsletter(){
         h("thead",{}, h("tr",{}, h("th",{},"Sent"), h("th",{},"Newsletter"), h("th",{},"Subject"), h("th",{class:"num"},"Delivered"), h("th",{class:"num"},"Open rate"), h("th",{class:"num"},"Click rate"), h("th",{class:"num"},"Clicks"), h("th",{class:"num"},"Unsubscribed"))),
         h("tbody",{}, ...list.slice().reverse().map(r => h("tr",{}, h("td",{}, day(r.date)), h("td",{}, h("span",{class:"nl-dot", style:`background:${NL_BRANDS[r.brand]}`}), r.brand), h("td",{}, r.subject),
           h("td",{class:"mono"}, num(r.delivered)), h("td",{class:"mono"}, pct(r.openRate)), h("td",{class:"mono"}, pct(r.clickRate)), h("td",{class:"mono"}, num(r.clicks)), h("td",{class:"mono"}, num(r.unsubs)))))))),
+    // what Mailchimp's file doesn't have: sponsor, lead feature clicks, top link, replies (typed per calendar issue)
+    h("details",{class:"ax-fold"}, h("summary",{}, "Typed in by hand: sponsor, lead feature clicks, top link"), newsletterNumbers()),
   ];
 }
 // the Overview card: the latest FIESTA Focus

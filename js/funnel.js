@@ -449,8 +449,7 @@ export function viewNewsletterPicks(){
         h("div",{class:"nl-count"}, h("b",{}, cands.length), h("span",{}, cands.length === 1 ? "winner" : "winners"), h("small",{}, `${picked.length} picked`))),
       cands.length ? h("div",{class:"nl-grid"}, ...cands.map(pickCard))
         : h("div",{class:"empty"}, waiting ? `No winners yet. ${waiting} post${waiting === 1 ? " is" : "s are"} still waiting for their 7-day numbers.` : "No posts with numbers since the last newsletter yet."),
-      !issue ? h("p",{class:"small muted nl-foot"},"Add the next newsletter (Platform: Newsletter) to the calendar and you can add winners to it from here.") : null),
-    newsletterNumbers()
+      !issue ? h("p",{class:"small muted nl-foot"},"Add the next newsletter (Platform: Newsletter) to the calendar and you can add winners to it from here.") : null)
   ];
 }
 
@@ -459,7 +458,7 @@ export function viewNewsletterPicks(){
 export const NL_FIELDS = [["subject","Subject line","t"],["sponsor","Sponsor","t"],["recipients","Recipients"],["hardBounces","Hard bounces"],["softBounces","Soft bounces"],
   ["opens","Unique opens"],["clicks","Unique clicks"],["leadClicks","Clicks on lead feature"],["topLink","Top link","t"],["unsubscribes","Unsubscribes"],
   ["spam","Spam complaints"],["forwards","Forwards"],["replies","Replies"],["newSubs","New subscribers"],["notes","Notes","t"]];
-function newsletterNumbers(){
+export function newsletterNumbers(){
   const list = issues().filter(c => c.publishDate <= ymd(addDays(parse(today()), 14))).reverse();
   const rate = (a, b) => a != null && b ? `${(a / b * 100).toFixed(1)}%` : "—";
   const cell = (c, k, l, text) => {

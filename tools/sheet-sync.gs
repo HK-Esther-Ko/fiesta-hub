@@ -47,7 +47,7 @@ function autoHubSync(){
   const props = PropertiesService.getScriptProperties(), last = props.getProperty("HUB_LAST_SYNC") || "";
   const started = new Date().toISOString();
   const edited = props.getProperty("SHEET_WINNER_EDITED") === "1";
-  const changed = edited || !last || hubChangedSince("content", last) || hubChangedSince("kpis", last);
+  const changed = edited || !last || hubChangedSince("content", last) || hubChangedSince("kpis", last) || hubChangedSince("newsletters", last);
   if (changed){ props.deleteProperty("SHEET_WINNER_EDITED"); runHubSync(true); }
   props.setProperty("HUB_LAST_SYNC", started);
 }
@@ -67,7 +67,7 @@ function runHubSync(apply){
     const team = Object.fromEntries(hubList("team").map(t => [t.id, String(t.name || "").split(/\s+/)[0]]));
     const content = hubList("content"), changes = [];
     const winners = [];
-    const added = syncContentLog(ss, tz, team, content, apply, changes, winners) + syncNewsletter(ss, tz, content, apply, changes);
+    const added = syncContentLog(ss, tz, team, content, apply, changes, winners) + syncNewsletter(ss, tz, content, hubList("newsletters"), apply, changes);
     if (apply) winners.forEach(w => hubPatch(`content/${w.id}`, {[`perfWinner.${w.p}`]:true, updatedAt:new Date().toISOString()}));
     syncMonthly(ss, tz, apply, changes);
     const cells = changes.filter(c => c.kind === "cell").length;
@@ -180,7 +180,7 @@ function addToList(ss, header, names){
 // Delivered, bounce, open, click and unsubscribe rates are the sheet's formulas.
 const NL_COL = {date:1, subject:2, lead:3, leadLink:4, sponsor:5, recipients:6, hardBounces:7, softBounces:8, opens:11, clicks:13,
   leadClicks:16, topLink:17, unsubscribes:18, spam:20, forwards:21, replies:22, newSubs:23, notes:24};
-function syncNewsletter(ss, tz, content, apply, changes){
+function syncNewsletter(ss, tz, content, mail, apply, changes){
   const sh = ss.getSheetByName("Newsletter"); if (!sh) return 0;
   const range = sh.getRange(2, 1, sh.getMaxRows() - 1, 24), values = range.getValues(), formulas = range.getFormulas();
   const ctx = {values, formulas, dirty:new Set(), changes, first:2, tab:"Newsletter"};
@@ -188,17 +188,33 @@ function syncNewsletter(ss, tz, content, apply, changes){
   const soon = Utilities.formatDate(new Date(Date.now() + 14 * 864e5), tz, "yyyy-MM-dd");
   const used = r => values[r][0] !== "";
   let nextFree = values.findIndex((row, r) => !used(r) && values.slice(r).every((x, i) => !used(r + i))), added = 0;
-  const issues = content.filter(c => c.platform === "Newsletter" && c.publishDate && c.publishDate <= soon).sort((a, b) => a.publishDate.localeCompare(b.publishDate));
-  for (const c of issues){
-    let r = values.findIndex((row, i) => used(i) && sheetYmd(row[0], tz) === c.publishDate);
+  const days = (a, b) => Math.abs(hubDate(a) - hubDate(b)) / 864e5;
+  // one row per issue: Mailchimp's numbers (the hub's newsletters, imported from Mailchimp) joined to the calendar card
+  // sent within 3 days of it (lead feature, sponsor, typed numbers); calendar cards Mailchimp doesn't have yet keep their own row
+  const cards = content.filter(c => c.platform === "Newsletter" && c.publishDate && c.publishDate <= soon), taken = new Set(), rows = [];
+  for (const m of mail.filter(m => m.date).sort((a, b) => a.date.localeCompare(b.date))){
+    const c = cards.find(x => !taken.has(x.id) && days(x.publishDate, m.date) <= 3 && (/foundhers/i.test(m.brand || "") === /foundhers/i.test((x.brand || "") + " " + (x.title || ""))));
+    if (c) taken.add(c.id);
+    rows.push({date:m.date, alt:c && c.publishDate, card:c, mail:m});
+  }
+  cards.filter(c => !taken.has(c.id)).forEach(c => rows.push({date:c.publishDate, card:c}));
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  for (const x of rows){
+    let r = values.findIndex((row, i) => used(i) && sheetYmd(row[0], tz) === x.date);
+    if (r < 0 && x.alt) r = values.findIndex((row, i) => used(i) && sheetYmd(row[0], tz) === x.alt);
     if (r < 0){
       if (nextFree < 0 || nextFree >= values.length) break;
       r = nextFree++; added++;
-      changes.push({kind:"row", row:r + 2, what:`Newsletter · ${c.publishDate} · ${c.title}`});
+      changes.push({kind:"row", row:r + 2, what:`Newsletter · ${x.date} · ${(x.mail && x.mail.subject) || (x.card && x.card.title) || ""}`});
     }
-    const nl = c.nl || {}, lead = byId[((c.features || [])[0] || {}).postId];
+    const c = x.card || {}, nl = c.nl || {}, m = x.mail, lead = byId[((c.features || [])[0] || {}).postId];
     const leadLink = lead ? Object.values(lead.postUrls || {}).find(Boolean) || lead.postUrl || "" : "";
-    const want = {...nl, date:hubDate(c.publishDate), subject:nl.subject || c.title, lead:lead ? lead.title : "", leadLink};
+    const want = {...nl, date:hubDate(x.date), subject:nl.subject || c.title, lead:lead ? lead.title : "", leadLink};
+    if (m){
+      Object.assign(want, {subject:m.subject || want.subject, recipients:m.sends, hardBounces:m.bounces, opens:m.opensNoMpp != null ? m.opensNoMpp : m.opens, clicks:m.clicks,
+        unsubscribes:m.unsubs, spam:m.spam});
+      if (!nl.notes) want.notes = `${m.brand || "Newsletter"} · from Mailchimp. Bounces = all bounces; opens leave out Apple Mail's automatic ones.`;
+    }
     for (const [k, col] of Object.entries(NL_COL)) setCell(ctx, r, k, col, want[k], tz);
   }
   if (!apply || !ctx.dirty.size) return added;
