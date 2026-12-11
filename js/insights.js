@@ -104,7 +104,7 @@ export function viewOverview(){
       body ? h("span",{class:"ax-more"},"Details") : h("span",{class:"ax-soon"},"Coming soon")),
     body || h("p",{class:"ax-soon-p"}, `Numbers for ${p} come later. Its posts still show on the calendar and under Just published.`));
   const just = posts().filter(c => c.publishDate && c.publishDate <= today() && c.platforms.some(p => chOf(c, p).state === "published"))
-    .sort((a, b) => b.publishDate.localeCompare(a.publishDate)).slice(0, 6);
+    .sort((a, b) => b.publishDate.localeCompare(a.publishDate)).slice(0, 4);
   return [
     h("section",{class:"ax-hero"},
       h("span",{class:"ax-k"}, h("span",{class:"ax-ico", style:`background:#fff; color:${BRAND.Instagram}`}, icon("instagram", 12)), "Instagram · last 30 days"),
@@ -155,11 +155,36 @@ export function viewWins(){
           : h("div",{class:"empty"},"Tag posts in the Sheet (pillar, hook, call to action); patterns show after about six posts."))),
     // winners on the left, the picked one's story on the right: everything on one screen
     wins.length ? h("div",{class:"ax-wrow"},
-      h("div",{}, h("div",{class:"ax-sec-h", style:"margin-top:4px"}, h("h3",{},"Winners"), h("span",{class:"ax-sub"}, `${wins.length} · highest score first · click one to see why it won`)),
-      h("div",{class:"ax-gal"}, ...wins.map((r, i) => tile(r, i, r === pick, () => { S.igPick = r.c.id; renderMain(); })))),
+      carousel(wins, pick),
       pick ? why(pick, all) : null)
       : h("div",{class:"ax-panel empty"},"No winners in this period yet. Tick a post in the Sheet to count it.")
   ];
+}
+// winners three at a time: arrows to move, dots underneath to show where you are
+function carousel(wins, pick){
+  const per = 3, pages = Math.ceil(wins.length / per);
+  if (S.igWinPage == null || S.igWinPage >= pages) S.igWinPage = Math.max(0, Math.floor(wins.indexOf(pick) / per));
+  const track = h("div",{class:"ax-track3"}, ...wins.map((r, i) => tile(r, i, r === pick, () => { S.igPick = r.c.id; renderMain(); })));
+  const prev = h("button",{class:"ax-arrow", type:"button", "aria-label":"Previous winners"}, "‹");
+  const next = h("button",{class:"ax-arrow", type:"button", "aria-label":"Next winners"}, "›");
+  const dots = h("div",{class:"ax-dots"}, ...Array.from({length:pages}, (_, i) => h("button",{type:"button", "aria-label":`Winners ${i * per + 1} to ${Math.min(wins.length, i * per + per)}`, onclick:() => go(i)})));
+  const where = h("span",{class:"ax-sub"});
+  function go(p){
+    S.igWinPage = Math.max(0, Math.min(pages - 1, p));
+    track.style.transform = `translateX(calc(${-S.igWinPage} * (100% + 16px)))`;
+    prev.disabled = S.igWinPage === 0; next.disabled = S.igWinPage === pages - 1;
+    [...dots.children].forEach((d, i) => d.classList.toggle("on", i === S.igWinPage));
+    where.textContent = `${S.igWinPage * per + 1}–${Math.min(wins.length, S.igWinPage * per + per)} of ${wins.length} · highest score first · click one to see why it won`;
+  }
+  prev.onclick = () => go(S.igWinPage - 1); next.onclick = () => go(S.igWinPage + 1);
+  const view = h("div",{class:"ax-view", tabindex:"0", "aria-label":"Winners", onkeydown:e => { if (e.key === "ArrowLeft") go(S.igWinPage - 1); if (e.key === "ArrowRight") go(S.igWinPage + 1); }}, track);
+  let x0 = null; // swipe on touch screens
+  view.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse") x0 = e.clientX; });
+  view.addEventListener("pointerup", e => { if (x0 != null && Math.abs(e.clientX - x0) > 40) go(S.igWinPage + (e.clientX < x0 ? 1 : -1)); x0 = null; });
+  go(S.igWinPage);
+  return h("div",{class:"ax-car"},
+    h("div",{class:"ax-sec-h", style:"margin-top:4px"}, h("h3",{},"Winners"), where, pages > 1 ? h("span",{class:"ax-arrows"}, prev, next) : null),
+    view, pages > 1 ? dots : null);
 }
 // why it won: the post against a usual Instagram post from the 30 days before it, its tags and the team's note
 function why(r, all){

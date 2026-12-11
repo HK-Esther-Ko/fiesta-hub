@@ -107,7 +107,7 @@ function openMeMenu(){
   const st = statusOf(me);
   const menu = h("div",{id:"me-menu", class:"me-menu", role:"menu", "aria-label":"Your account"},
     h("div",{class:"mm-head"}, h("span",{class:"mm-av" + (me?.away ? " away" : "")}, avatar(me || {name:S.myEmail || "?"}, "md")),
-      h("div",{}, h("b",{}, me?.name || S.googleName || S.myEmail), h("span",{class:"mm-pres" + (me?.away ? " away" : "")}, me?.away ? "Away" : "Active"), h("span",{class:"mm-role"}, sub))),
+      h("div",{}, h("b",{}, me?.name || S.googleName || S.myEmail), me ? h("button",{class:"mm-pres" + (me.away ? " away" : ""), type:"button", title:me.away ? "Click to set yourself as active" : "Click to set yourself as away", onclick:() => { close(); setAway(!me.away); }}, me.away ? "Away" : "Active") : h("span",{class:"mm-pres"}, "Active"), h("span",{class:"mm-role"}, sub))),
     me ? h("div",{class:"mm-st-w"}, h("button",{class:"mm-st" + (st ? " on" : ""), type:"button", role:"menuitem", onclick:() => { close(); openStatus(); }},
       h("span",{class:"mm-st-e"}, st?.emoji || "☺"), h("span",{}, st ? statusLine({...st, emoji:""}).trim() : "Update your status"))) : null,
     me ? h("div",{class:"mm-sec mm-top"}, item(me.away ? "Set yourself as active" : "Set yourself as away", () => setAway(!me.away))) : null,
