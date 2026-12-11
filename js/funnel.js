@@ -98,12 +98,11 @@ export function needsNumbers(onlyMine){
     if (!c.publishDate || onlyMine && !ownersFor(c).includes(S.meId)) continue;
     const age = -daysUntil(c.publishDate);
     if (age < 1 || age > 21) continue;
-    for (const p of c.platforms.filter(x => TRACKED.includes(x))){
+    // Instagram's numbers come in by themselves (the sync), so nobody is asked for them;
+    // LinkedIn has to be typed in, and only once, at the 7-day mark
+    for (const p of c.platforms.filter(x => TRACKED.includes(x) && x !== "Instagram")){
       const m = c.perf?.[p] || {};
-      // Instagram's numbers come in by themselves (the sync): ask a person only if they're still missing 2 days late
-      const late = p === "Instagram" ? 2 : 0;
-      if (age >= 7 + late && !hasWeek(m)) out.push({c, p, step:"7", age});
-      else if (age >= 1 + late && age < 7 && m.views24 == null && !hasWeek(m)) out.push({c, p, step:"24", age});
+      if (age >= 7 && !hasWeek(m)) out.push({c, p, step:"7", age});
     }
   }
   return out;
