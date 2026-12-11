@@ -12,7 +12,7 @@ export function openMeetingSchedule(){
     h("div",{class:"fields"}, field("A meeting date", anchor), field("Repeats", every), field("Time", time), field("Google Meet link", link, true)),
     h("div",{class:"d-actions"}, msg, h("button",{class:"btn primary", type:"button", onclick:async () => {
       if (!anchor.value){ msg.textContent = "Pick a meeting date."; return; }
-      try{ await db.doc("config/meetings").set({...c, anchor:anchor.value, every:+every.value, time:time.value.trim(), link:link.value.trim()}); closeDrawer(); toast("Saved."); }catch(e){ msg.textContent = dbErr(e); }
+      try{ await db.doc("config/meetings").set({...c, anchor:anchor.value, every:+every.value, time:time.value.trim(), link:link.value.trim()}, {merge:true}); closeDrawer(); toast("Saved."); }catch(e){ msg.textContent = dbErr(e); }
     }},"Save"))
   ]);
 }

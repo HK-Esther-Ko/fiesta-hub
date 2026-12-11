@@ -525,7 +525,7 @@ function openSettings(){
       if (nums.some(x => isNaN(x) || x <= 0)){ msg.textContent = "The rules need numbers above zero."; return; }
       const lines = t => t.value.split("\n").map(x => x.trim()).filter(Boolean);
       try{ await db.doc("config/funnel").set({weights:{comments:nums[0], shares:nums[1], saves:nums[2]}, winnerBar:nums[3], windowDays:Math.round(nums[4]),
-        pillars:lines(pil), hooks:lines(hk), ctas:lines(ct), notifyOnPublish:[...who.querySelectorAll("input:checked")].map(x => x.value)}); closeDrawer(); toast("Saved."); }
+        pillars:lines(pil), hooks:lines(hk), ctas:lines(ct), notifyOnPublish:[...who.querySelectorAll("input:checked")].map(x => x.value)}, {merge:true}); closeDrawer(); toast("Saved."); }
       catch(e){ msg.textContent = dbErr(e); }
     }},"Save"))
   ]);
@@ -563,7 +563,7 @@ function openImport(){
           for (const [k, v] of Object.entries(tags)) if (v && !raw[k]) patch[k] = v;
           if (!raw.postUrls?.[r.platform] && r.link) patch.postUrls = {[r.platform]:r.link};
           if (Object.keys(patch).length) await db.collection("content").doc(hit.id).update({...flatPatch(patch), updatedAt:new Date().toISOString()});
-        } else {
+        } else if (!S.content.some(x => x.id === r.id)){
           const c = {title:r.title, brand:"FIESTA", platform:r.platform, platforms:[r.platform], format:r.format, formats:{[r.platform]:r.format}, publishDate:r.date,
             status:"published", postUrls:{[r.platform]:r.link}, postUrl:r.link, perf, ...tags, notes:"", driveUrl:"", importedFrom:"tracker"};
           await db.collection("content").doc(r.id).set({...c, ownerIds:ownersFor(normItem(c)), createdAt:new Date().toISOString(), updatedAt:new Date().toISOString()});

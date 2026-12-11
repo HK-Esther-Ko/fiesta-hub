@@ -1,7 +1,7 @@
 // Access (admins only): every sign-in email is added here first, already linked to a person and a level.
 // People can't choose or change their own role.
 import { S, db, h, isAdmin, setPreview, registerView, teamById, teamSorted, toast, dbErr, openDrawer, closeDrawer, field, input, select } from "./core.js";
-import { setAccess, removeAccess, importData } from "../firebase.js";
+import { setAccess, removeAccess, importData, backupAll } from "../firebase.js";
 
 const LEVELS = [["admin","Admin","Edits the calendar, roles, SOPs, analytics and access. Assigns requests."],["member","Team member","Sees everything; updates progress, brief and files on posts they own, plus their own tasks, profile and chat."]];
 const level = a => a === "admin" ? "admin" : "member";
@@ -14,7 +14,7 @@ function viewAccess(){
   const missing = teamSorted().filter(t => !linked.has(t.id));
   return [
     h("div",{class:"page-h"}, h("div",{}, h("h2",{},"Access"), h("p",{class:"sub"},"Add each person's Google email before they sign in. Their name, role and level are set here, not by them.")),
-      h("div",{class:"row"}, h("button",{class:"btn", type:"button", onclick:openPreview},"Preview as team member"), h("button",{class:"btn", type:"button", onclick:openImport},"Import data"), h("button",{class:"btn primary", type:"button", onclick:() => openAdd()},"+ Add email"))),
+      h("div",{class:"row"}, h("button",{class:"btn", type:"button", onclick:openPreview},"Preview as team member"), h("button",{class:"btn", type:"button", onclick:downloadBackup, title:"Saves a copy of every post, number, event, task and setting to your computer"},"Download backup"), h("button",{class:"btn", type:"button", onclick:openImport},"Import data"), h("button",{class:"btn primary", type:"button", onclick:() => openAdd()},"+ Add email"))),
     publishCard(),
     usageCard(),
     h("div",{class:"levels"}, ...LEVELS.map(([, l, d]) => h("div",{class:"card level"}, h("b",{}, l), h("span",{class:"small muted"}, d)))),
@@ -58,12 +58,25 @@ function usageCard(){
       meter("Instagram posts, last 24 h", used == null ? "–" : `${used} / ${quota}`, "Instagram's daily limit for posting by API", used == null ? null : used / quota * 100)),
     h("p",{class:"small muted", style:"margin:8px 0 0"},"Budget alerts email you at $1, $2.50, $4.50 and $5 a month. The estimate doesn't count downloads, which are free up to about 100 GB a month."));
 }
+// a full copy to keep on your computer; Import data can put it back (it only fills the fields it has)
+async function downloadBackup(ev){
+  const b = ev.currentTarget; b.disabled = true; const was = b.textContent; b.textContent = "Saving…";
+  try{
+    const data = await backupAll(), n = Object.values(data).reduce((a, d) => a + Object.keys(d).length, 0);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type:"application/json"}));
+    const a = document.createElement("a"); a.href = url; a.download = `fiesta-hub-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    try{ localStorage.setItem("hub.lastBackup", new Date().toISOString()); }catch(e){}
+    toast(`Backup saved: ${n} records.`);
+  }catch(e){ toast(dbErr(e)); }
+  b.disabled = false; b.textContent = was;
+}
 // the one switch for posting to Instagram from the hub: off, nothing the hub schedules goes out
 function publishCard(){
   const on = !!S.publishCfg?.instagram;
   const flip = async () => {
     if (!on && !confirm("Turn on posting to Instagram from the hub?\n\nFrom now on, posts someone presses Schedule on go up on FIESTA's Instagram at their time.")) return;
-    try{ await db.doc("config/publish").set({instagram:!on, by:S.myEmail, at:new Date().toISOString()}); toast(on ? "Posting from the hub is off. Nothing will go out." : "Posting from the hub is on."); }
+    try{ await db.doc("config/publish").set({instagram:!on, by:S.myEmail, at:new Date().toISOString()}, {merge:true}); toast(on ? "Posting from the hub is off. Nothing will go out." : "Posting from the hub is on."); }
     catch(e){ toast(dbErr(e)); }
   };
   return h("div",{class:"card pad pub-switch" + (on ? " on" : "")},

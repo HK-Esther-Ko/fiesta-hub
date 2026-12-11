@@ -145,6 +145,7 @@ function openKpi(id){
     h("div",{class:"d-actions"}, id ? deleteButton(() => db.collection("kpis").doc(id).delete()) : h("span",{}),
       h("button",{class:"btn primary", type:"button", onclick:async () => {
         if (!/^\d{4}-\d{2}$/.test(month.value)){ msg.textContent = "Pick a month."; return; }
+        if (month.value !== id && (S.kpis || []).some(x => x.id === month.value)){ msg.textContent = `${monthLabel(month.value, true)} already has numbers. Open that month to change it.`; return; }
         const data = {month:month.value, experiment:exp.value.trim(), notes:notes.value.trim(), updatedAt:new Date().toISOString()};
         for (const [k, l, , i] of inputs){ const v = i.value.replace(/[,\s]/g, ""); if (v === "") continue; if (isNaN(+v)){ msg.textContent = `${l} needs a number.`; return; } data[k] = +v; }
         try{ await db.collection("kpis").doc(month.value).set(data); S.kpiMonth = month.value; closeDrawer(); toast("Saved."); }catch(e){ msg.textContent = dbErr(e); }

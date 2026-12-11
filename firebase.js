@@ -35,7 +35,8 @@ function docRef(ref){
   return {
     id: ref.id, path: ref.path,
     get: async () => wrapDoc(await getDoc(ref)),
-    set: data => setDoc(ref, data),
+    // set() replaces the whole document; pass {merge:true} to change only the fields given
+    set: (data, opts) => setDoc(ref, data, opts || {}),
     update: data => updateDoc(ref, ...flatten(data, [], [])),
     delete: () => deleteDoc(ref),
     onSnapshot: (next, err) => fsOnSnapshot(ref, s => next(wrapDoc(s)), err),
@@ -112,6 +113,18 @@ export async function getAccess(email){
 }
 export const setAccess = (email, patch) => setDoc(fsDoc(fs, "allowed", email.toLowerCase()), patch, { merge: true });
 export const removeAccess = email => deleteDoc(fsDoc(fs, "allowed", email.toLowerCase()));
+
+// a copy of everything the team made, in the same shape importData() reads back:
+// { "<collection>": { "<doc id>": {...fields} } }. Chats and DMs are left out (they're private).
+export const BACKUP_COLS = ["content", "events", "kpis", "tasks", "series", "sops", "team", "edits", "config"];
+export async function backupAll(){
+  const out = {};
+  for (const col of BACKUP_COLS){
+    try{ const s = await getDocs(fsCollection(fs, col)); out[col] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); }
+    catch(e){ out[col] = {_error:String(e?.code || e)}; }
+  }
+  return out;
+}
 
 // json: { "<collection path>": { "<doc id>": {...fields} } }
 export async function importData(json, onProgress){

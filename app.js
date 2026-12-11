@@ -351,7 +351,7 @@ async function moveMeetingToWednesday(){
   const c = S.meetCfg || {};
   if (!realAdmin() || S.preview || c.wedMove1209 || movingMeeting) return;
   movingMeeting = true;
-  try{ await db.doc("config/meetings").set({...c, anchor:"2026-12-09", every:7, time:"1:30–2:15 PM", wedMove1209:true}); }
+  try{ await db.doc("config/meetings").set({...c, anchor:"2026-12-09", every:7, time:"1:30–2:15 PM", wedMove1209:true}, {merge:true}); }
   catch(e){ console.warn(e); movingMeeting = false; }
 }
 // security rules read ownerIds from each post, so an admin's session keeps them matching the fixed owner rules

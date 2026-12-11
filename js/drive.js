@@ -69,7 +69,7 @@ function openLinks(y){
     h("div",{class:"fields"}, ...inputs.slice(folders.length).map(([, l, i]) => field(l, i, true))),
     h("div",{class:"d-actions"}, msg, h("button",{class:"btn primary", type:"button", onclick:async () => {
       const data = {...S.links}; inputs.forEach(([k, , i]) => data[k] = i.value.trim());
-      try{ await db.doc("config/links").set(data); closeDrawer(); toast("Links saved."); }catch(e){ msg.textContent = dbErr(e); }
+      try{ await db.doc("config/links").set(data, {merge:true}); closeDrawer(); toast("Links saved."); }catch(e){ msg.textContent = dbErr(e); }
     }},"Save"))
   ]);
 }
