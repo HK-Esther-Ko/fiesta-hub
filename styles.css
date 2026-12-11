@@ -1574,3 +1574,37 @@ html{overflow-x:hidden}
 .mm-i{all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:9px 18px; font-size:14.5px}
 .mm-i:hover, .mm-i:focus-visible{background:var(--sunken)}
 .mm-r{font-size:12.5px; color:var(--muted)}
+/* status (like Slack): emoji next to a name, the status box in the profile menu, the Set a status dialog */
+.st-tag{margin-left:6px; font-size:.95em; cursor:default}
+.me-btn #tb-avatar{position:relative}
+.me-btn #tb-avatar::after, .mm-av::after{content:""; position:absolute; right:-1px; bottom:-1px; width:11px; height:11px; border-radius:50%; background:#2f9e63; border:2px solid var(--surface)}
+.me-btn.away #tb-avatar::after, .mm-av.away::after{background:var(--surface); box-shadow:inset 0 0 0 2px #9a9ea8}
+.mm-av{position:relative; display:inline-flex}
+.mm-head > div{display:flex; flex-direction:column}
+.mm-pres{font-size:13px; color:var(--ink) !important} .mm-pres::before{content:"● "; color:#2f9e63} .mm-pres.away::before{content:"○ "; color:#9a9ea8}
+.mm-role{font-size:12px; color:var(--muted)}
+.mm-st-w{padding:0 14px 10px}
+.mm-st{all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:9px 12px; border:1px solid var(--line); border-radius:10px; font-size:14px; color:var(--muted)}
+.mm-st:hover, .mm-st:focus-visible{border-color:#c9ccd3; background:var(--sunken)} .mm-st.on{color:var(--ink)}
+.mm-st-e{font-size:17px; width:20px; text-align:center}
+.mm-top{border-top:0; padding-top:0}
+.p-status{font-size:13px; color:var(--ink); margin-top:4px} .p-status.away{color:var(--muted)}
+.st-dlg{border:0; border-radius:18px; padding:0; width:min(560px, 94vw); box-shadow:var(--shadow-lg)}
+.st-dlg::backdrop{background:rgba(20,20,30,.35)}
+.st-dlg > *{margin-left:26px; margin-right:26px}
+.st-h{display:flex; align-items:center; justify-content:space-between; margin-top:22px} .st-h h2{margin:0; font-size:22px}
+.st-row{display:flex; align-items:center; gap:4px; border:1px solid #c9ccd3; border-radius:10px; padding:4px 6px; margin-top:18px}
+.st-row:focus-within{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+.st-emo{all:unset; cursor:pointer; font-size:20px; width:36px; height:36px; display:grid; place-items:center; border-radius:8px} .st-emo:hover{background:var(--sunken)}
+.st-in{border:0 !important; outline:0; box-shadow:none !important; flex:1; font:inherit; font-size:16px; padding:8px 4px; background:transparent}
+.st-grid{display:grid; grid-template-columns:repeat(8, 1fr); gap:2px; margin-top:6px; padding:6px; border:1px solid var(--line); border-radius:10px}
+.st-grid button{all:unset; cursor:pointer; font-size:20px; text-align:center; padding:4px; border-radius:8px} .st-grid button:hover{background:var(--sunken)}
+.st-presets{margin-top:16px; margin-left:0 !important; margin-right:0 !important}
+.st-k{display:block; font-size:13px; font-weight:700; color:var(--muted); padding:0 26px 6px}
+.st-p{all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; padding:8px 26px; font-size:15px}
+.st-p span:last-child{color:var(--muted)} .st-p:hover, .st-p:focus-visible{background:var(--accent); color:#fff} .st-p:hover span, .st-p:focus-visible span{color:#fff}
+.st-pe{font-size:20px; width:24px; text-align:center}
+.st-clear{display:flex; align-items:center; gap:10px; margin-top:16px} .st-clear .st-k{padding:0}
+.st-sel, .st-date{font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface)}
+.st-foot{display:flex; align-items:center; gap:10px; margin-top:22px; margin-bottom:22px} .st-gap{flex:1}
+.st-clear .st-k{white-space:nowrap} .st-sel{flex:0 1 auto}

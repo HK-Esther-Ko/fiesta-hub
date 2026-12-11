@@ -116,6 +116,17 @@ export const taskOwners = t => t?.ownerIds?.length ? t.ownerIds : (t?.ownerId ? 
 export const isMyTask = t => taskOwners(t).includes(S.meId);
 function hue(str){ let x = 0; for (const ch of str || "?") x = (x * 31 + ch.charCodeAt(0)) % 360; return x; }
 export const initials = n => String(n || "?").split(/\s+/).map(p => p[0]).join("").slice(0, 2).toUpperCase();
+// a teammate's status (like Slack): {emoji, text, until}. Gone once "until" has passed.
+export function statusOf(t){
+  const st = t?.status; if (!st || !(st.text || st.emoji)) return null;
+  return st.until && st.until < new Date().toISOString() ? null : st;
+}
+const untilText = iso => { const d = new Date(iso), now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  return same ? `until ${d.toLocaleTimeString("en-US",{hour:"numeric", minute:"2-digit"})}` : `until ${d.toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}`; };
+export const statusLine = st => st ? `${st.emoji ? st.emoji + " " : ""}${st.text || ""}${st.until ? " · " + untilText(st.until) : ""}` : "";
+// the status emoji next to a name, with the whole status on hover
+export function statusTag(t){ const st = statusOf(t); return st ? h("span",{class:"st-tag", title:statusLine(st)}, st.emoji || "💬") : null; }
 export function avatar(t, size){
   const n = t?.name || "?", cls = "av" + (size ? " " + size : "");
   if (t?.photo) return h("img",{class:cls, src:t.photo, alt:"", "aria-hidden":"true"});

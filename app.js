@@ -2,7 +2,7 @@
 import { onUser, signIn, signOutUser, isBootstrapAdmin, getAccess, sendEmailLink, isEmailLink, savedLinkEmail, finishEmailLink,
   passwordSignIn, setPassword } from "./firebase.js";
 import { S, db, h, icon, avatar, isAdmin, renderMain, setView, setNavHook, onRender, load, save, today, daysUntil, fmtShort, relTime,
-  teamById, nameOf, posts, isDone, ownersFor, isMyTask, realAdmin, setPreview, normItem } from "./js/core.js";
+  teamById, nameOf, posts, isDone, ownersFor, isMyTask, realAdmin, setPreview, normItem, statusOf, statusLine, statusTag } from "./js/core.js";
 import "./js/home.js";
 import "./js/calendar.js";
 import "./js/requests.js";
@@ -17,6 +17,7 @@ import { refreshOpenCard } from "./js/post.js";
 import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
 import { openVillage } from "./js/village.js";
+import { openStatus, setAway } from "./js/status.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
 import { needsNumbers, openPerf, funnelCfg } from "./js/funnel.js";
 import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert, canInstall, installApp } from "./js/desktop.js";
@@ -74,7 +75,8 @@ document.getElementById("nav-scrim").onclick = closeMobileNav;
 function renderHeader(){
   const me = teamById(S.meId);
   document.getElementById("tb-avatar").replaceChildren(avatar(me || {name:S.myEmail || "?"}, "md"));
-  document.getElementById("tb-name").textContent = me?.name || S.googleName || S.myEmail;
+  document.getElementById("tb-name").replaceChildren(me?.name || S.googleName || S.myEmail, statusTag(me) || "");
+  document.getElementById("me-btn").classList.toggle("away", !!me?.away);
   document.getElementById("tb-sub").textContent = (me?.role || "") + (isAdmin() ? (me?.role ? " · " : "") + "Admin" : "");
   const n = notifications(), seen = load("hub.nseen." + S.meId) || "", seenNow = seenSticky();
   const count = n.filter(x => x.sticky ? !seenNow.has(x.key) : (x.at || "") > seen).length;
@@ -102,9 +104,13 @@ function openMeMenu(){
   const esc = ev => { if (ev.key === "Escape") close(); };
   const item = (label, run, right, cls) => h("button",{class:"mm-i" + (cls ? " " + cls : ""), type:"button", role:"menuitem", onclick:() => { close(); run(); }}, h("span",{}, label), right || null);
   const sub = [me?.role, isAdmin() ? "Admin" : null].filter(Boolean).join(" · ");
+  const st = statusOf(me);
   const menu = h("div",{id:"me-menu", class:"me-menu", role:"menu", "aria-label":"Your account"},
-    h("div",{class:"mm-head"}, avatar(me || {name:S.myEmail || "?"}, "md"),
-      h("div",{}, h("b",{}, me?.name || S.googleName || S.myEmail), h("span",{}, sub || S.myEmail))),
+    h("div",{class:"mm-head"}, h("span",{class:"mm-av" + (me?.away ? " away" : "")}, avatar(me || {name:S.myEmail || "?"}, "md")),
+      h("div",{}, h("b",{}, me?.name || S.googleName || S.myEmail), h("span",{class:"mm-pres" + (me?.away ? " away" : "")}, me?.away ? "Away" : "Active"), h("span",{class:"mm-role"}, sub))),
+    me ? h("div",{class:"mm-st-w"}, h("button",{class:"mm-st" + (st ? " on" : ""), type:"button", role:"menuitem", onclick:() => { close(); openStatus(); }},
+      h("span",{class:"mm-st-e"}, st?.emoji || "☺"), h("span",{}, st ? statusLine({...st, emoji:""}).trim() : "Update your status"))) : null,
+    me ? h("div",{class:"mm-sec mm-top"}, item(me.away ? "Set yourself as active" : "Set yourself as away", () => setAway(!me.away))) : null,
     h("div",{class:"mm-sec"},
       item("Profile", () => openProfile(false)),
       canAlert() ? item("Desktop alerts", () => alertsOn() ? testAlert() : turnOnAlerts().then(() => renderHeader()), h("span",{class:"mm-r"}, alertsOn() ? "On · test" : "Off")) : null),

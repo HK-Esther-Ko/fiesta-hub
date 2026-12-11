@@ -28,7 +28,7 @@ service cloud.firestore {
     // your own team card: name, photo, contact email and pixel character only
     match /team/{id} {
       allow update: if isMember() && id == myTeam()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo', 'contactEmail', 'pixel']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo', 'contactEmail', 'pixel', 'status', 'away']);
     }
     // calendar posts: the people a post belongs to (ownerIds) update its progress, brief, links, files, channel dates and captions, its numbers and tags,
     // and (for a newsletter) the winning posts picked for it

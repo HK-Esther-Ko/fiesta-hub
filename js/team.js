@@ -1,5 +1,5 @@
 // Team: event org charts (fixed roles per series) and the people page, under one menu item.
-import { S, db, h, icon, avatar, isAdmin, realAdmin, registerView, renderMain, save, lines, teamById, teamSorted, nameOf, byPeopleOrder, BRANDS, seriesById,
+import { S, db, h, icon, avatar, statusOf, statusLine, statusTag, isAdmin, realAdmin, registerView, renderMain, save, lines, teamById, teamSorted, nameOf, byPeopleOrder, BRANDS, seriesById,
   toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, select, textarea, resizeImage, blobToDataUrl } from "./core.js";
 import { setAccess } from "../firebase.js";
 import { sprite, openCharacter } from "./village.js";
@@ -15,7 +15,7 @@ function groupRoles(list){
 function node(g){
   const p = g.personId ? teamById(g.personId) : null, nm = p ? (p.name || p.id) : g.name;
   return h("div",{class:"oc-node" + (nm ? "" : " open")}, nm ? avatar(p || {name:nm}, "md") : h("span",{class:"av md oc-q"},"?"),
-    h("div",{class:"oc-txt"}, h("div",{class:"oc-name"}, nm || "To be decided"), h("div",{class:"oc-role"}, g.titles.join(" · "))));
+    h("div",{class:"oc-txt"}, h("div",{class:"oc-name"}, nm || "To be decided", p ? statusTag(p) : null), h("div",{class:"oc-role"}, g.titles.join(" · "))));
 }
 function orgChart(){
   const series = S.series.slice().sort((a, b) => (a.id === "fiesta" ? 0 : 1) - (b.id === "fiesta" ? 0 : 1));
@@ -37,6 +37,7 @@ function personCard(t){
     h("div",{class:"ph"}, t.photo ? h("img",{src:t.photo, alt:t.name}) : avatar(t, "xl")),
     h("h3",{class:"p-name"}, t.name, mine ? h("span",{class:"you"},"You") : null),
     h("div",{class:"p-title"}, t.role || "—"),
+    statusOf(t) || t.away ? h("div",{class:"p-status" + (t.away ? " away" : "")}, t.away ? "Away" : null, t.away && statusOf(t) ? " · " : null, statusLine(statusOf(t))) : null,
     duties.length ? h("ul",{class:"p-duties"}, ...duties.map(d => h("li",{}, d))) : null,
     isAdmin() ? h("button",{class:"p-foot", type:"button", onclick:() => openMember(t.id)},"Edit")
       : mine ? h("button",{class:"p-foot", type:"button", onclick:openProfile},"Edit my profile") : null);
