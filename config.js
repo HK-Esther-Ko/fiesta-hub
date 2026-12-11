@@ -16,6 +16,10 @@ export const ADMIN_EMAILS = [
   "rhdptmej0102@gmail.com"
 ];
 
+// Google Calendar on Home: the Web OAuth client ID from Google Cloud → APIs & Services → Credentials
+// (not secret; its secret lives only on the server as GCAL_CLIENT_SECRET). Empty = the Connect button stays hidden.
+export const GCAL_CLIENT_ID = "";
+
 // Request emails (optional, free): paste the web app URL from tools/email-hook.gs once it's deployed,
 // and the same key you set in that script. Left empty, the site offers to open a pre-filled email instead.
 export const EMAIL_HOOK = {

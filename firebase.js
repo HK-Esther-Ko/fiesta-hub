@@ -10,12 +10,16 @@ import {
   onSnapshot as fsOnSnapshot, query as fsQuery, orderBy as fsOrderBy, limit as fsLimit, where as fsWhere, FieldPath, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as stRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { firebaseConfig, ADMIN_EMAILS } from "./config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const fs = getFirestore(app);
 const st = getStorage(app);
+const fn = getFunctions(app, "us-central1");
+// server functions (functions/index.js); returns the data, throws {code, message} on errors
+export const callFn = async (name, data) => (await httpsCallable(fn, name)(data || {})).data;
 
 const wrapDoc = s => ({ id: s.id, exists: s.exists(), data: () => s.data() });
 const wrapQuery = s => ({ docs: s.docs.map(wrapDoc), size: s.size, empty: s.empty });

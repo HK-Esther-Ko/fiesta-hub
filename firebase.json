@@ -1,17 +1,74 @@
 {
-  "firestore": { "rules": "firestore.rules" },
-  "storage": { "rules": "storage.rules" },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "hosting": {
     "target": "hub",
     "public": ".",
-    "ignore": ["firebase.json", ".firebaserc", "firestore.rules", "storage.rules", "**/.*", "**/node_modules/**", "desktop/**", "tools/**", "docs/**", "data-export/**", "brand/**",
-      "claude-artifact/**", "calendar-preview.html", "**/*.md", "**/*.xlsx", "**/*.txt", "**/*.docx", "**/*.pdf", "**/*.gs", "**/*.json"],
+    "ignore": [
+      "firebase.json",
+      ".firebaserc",
+      "firestore.rules",
+      "storage.rules",
+      "**/.*",
+      "**/node_modules/**",
+      "desktop/**",
+      "tools/**",
+      "docs/**",
+      "data-export/**",
+      "brand/**",
+      "claude-artifact/**",
+      "calendar-preview.html",
+      "**/*.md",
+      "**/*.xlsx",
+      "**/*.txt",
+      "**/*.docx",
+      "**/*.pdf",
+      "**/*.gs",
+      "**/*.json",
+      "functions/**"
+    ],
     "headers": [
-      { "source": "**/*.@(js|css|html|webmanifest)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-      { "source": "**", "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" } ] }
+      {
+        "source": "**/*.@(js|css|html|webmanifest)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          }
+        ]
+      }
     ]
-  }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log"
+      ]
+    }
+  ]
 }

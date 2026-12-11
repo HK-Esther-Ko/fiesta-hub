@@ -17,10 +17,11 @@ service cloud.firestore {
     function isAdmin() { return bootstrapAdmin() || (listed() && entry().get('access', 'member') == 'admin'); }
     function myTeam() { return listed() ? entry().get('teamId', '') : ''; }
 
-    // default: everyone on the team reads, only admins write
+    // default: everyone on the team reads, only admins write.
+    // gcalTokens (each person's Google Calendar key) is server-only: no one reads or writes it from the app, admins included.
     match /{coll}/{rest=**} {
-      allow read: if isMember();
-      allow write: if isAdmin();
+      allow read: if isMember() && coll != 'gcalTokens';
+      allow write: if isAdmin() && coll != 'gcalTokens';
     }
     match /allowed/{e} {
       allow read: if signedIn() && e == email();
