@@ -1,8 +1,8 @@
 // Analytics pages built on the funnel (js/funnel.js): the Overview (all channels, light) and Instagram's Wins tab
 // (win rate, winners and why each one won). Instagram's Sheet and Account tabs live in funnel.js / analytics.js.
-import { nlCardBody, nlIssues } from "./newsletter.js";
-import { liCardBody, liDays } from "./linkedin.js";
-import { S, h, icon, renderMain, parse, ymd, today, addDays, fmtShort, PLATFORMS, posts, firstThumb, chOf } from "./core.js";
+import { nlCardBody, nlIssues, NL_BRANDS } from "./newsletter.js";
+import { liCardBody, liDays, liPosts } from "./linkedin.js";
+import { S, h, icon, renderMain, parse, ymd, today, addDays, fmtShort, PLATFORMS, posts, firstThumb, chOf, nlIssueOf } from "./core.js";
 const BRAND = {Instagram:"#E1306C", LinkedIn:"#0A66C2", Newsletter:"#1b1d22"};
 import { openItem } from "./calendar.js";
 import { funnelRows, filtered, whatWins, explainIndex, needsNumbers, fillNumbers, nlButton, funnelCfg } from "./funnel.js";
@@ -165,9 +165,30 @@ export function viewOverview(){
           h("span",{class:"ax-th"}, (() => { const s = c.igThumb || firstThumb(c); return s ? h("img",{src:s, alt:"", loading:"lazy", referrerpolicy:"no-referrer"}) : icon(PLATFORMS[c.platforms[0]]?.icon || "calendar", 14); })()),
           h("span",{}, h("b",{}, c.title), h("small",{}, `${c.platforms.join(" · ")} · ${fmtShort(c.publishDate)}`))))))
           : h("div",{class:"empty"},"Nothing went up in the last while."))),
-    h("div",{class:"ax-sec-h"}, h("span",{class:"ax-ico", style:`background:${BRAND.Instagram}`}, icon("instagram", 12)), h("h3",{},"Best on Instagram this month"), h("span",{class:"ax-sub"},"click one to see why it won")),
-    wins.length ? h("div",{class:"ax-best"}, ...wins.slice(0, 5).map((r, i) => tile(r, i, false, () => goAn("instagram", "wins", r.c.id))))
-      : h("div",{class:"ax-panel empty"},"No winners in the last 30 days yet.")
+    h("div",{class:"ax-sec-h"}, h("h3",{},"Best this month"), h("span",{class:"ax-sub"},"one from each channel · last 30 days")),
+    h("div",{class:"ax-best3"}, ...bestOf(wins))
+  ];
+}
+
+// the best piece of the last 30 days on each channel, as three cards of the same size
+function bestOf(wins){
+  const from = since(30), nl = nlIssues().filter(r => r.date >= from).sort((a, b) => (b.openRate || 0) - (a.openRate || 0))[0];
+  const li = liPosts().filter(r => r.date >= from).sort((a, b) => (b.impressions || 0) - (a.impressions || 0))[0], ig = wins[0];
+  const card = (p, kind, thumb, title, v, vl, meta, onclick, href) => {
+    const body = [h("div",{class:"bx-h"}, h("span",{class:"ax-ico", style:`background:${BRAND[p]}`}, icon(PLATFORMS[p].icon, 12)), p, h("span",{class:"ax-sub"}, kind)),
+      h("div",{class:"bx-b"}, h("span",{class:"bx-th"}, thumb), h("span",{class:"bx-t"}, title)),
+      h("div",{class:"bx-v"}, h("b",{}, v), h("span",{class:"ax-sub"}, vl)), h("div",{class:"ax-sub bx-m"}, meta)];
+    return href ? h("a",{class:"ax-panel bx", href, target:"_blank", rel:"noopener"}, ...body) : h("button",{class:"ax-panel bx", type:"button", onclick}, ...body);
+  };
+  const none = (p, text) => h("div",{class:"ax-panel bx off"}, h("div",{class:"bx-h"}, h("span",{class:"ax-ico", style:`background:${BRAND[p]}`}, icon(PLATFORMS[p].icon, 12)), p), h("p",{class:"ax-sub"}, text));
+  const nlLink = nl && (nl.url || posts().find(c => c.platforms?.includes("Newsletter") && c.postUrls?.Newsletter && nlIssueOf(c)?.id === nl.id)?.postUrls?.Newsletter);
+  return [
+    ig ? card("Instagram", "Top winner", pic(ig, 0), ig.c.title, ig.index ? `${ig.index.toFixed(1)}×` : big(val(ig, "views")), ig.index ? "a usual post" : "views",
+      `${fmtShort(ig.date)} · ${big(val(ig, "views"))} views`, () => goAn("instagram", "wins", ig.c.id)) : none("Instagram", "No winners in the last 30 days yet."),
+    nl ? card("Newsletter", "Best open rate", h("span",{class:"bx-ph", style:`background:${NL_BRANDS[nl.brand] || BRAND.Newsletter}`}, icon("newsletter", 18)), nl.subject,
+      `${(nl.openRate || 0).toFixed(1)}%`, "opened", `${nl.brand} · ${fmtShort(nl.date)} · ${big(nl.delivered)} delivered`, () => goAn("newsletter"), nlLink || null) : none("Newsletter", "No issues in the last 30 days."),
+    li ? card("LinkedIn", "Most seen", h("span",{class:"bx-ph", style:`background:${BRAND.LinkedIn}`}, icon("linkedin", 18)), li.title.length > 110 ? li.title.slice(0, 109).trimEnd() + "…" : li.title,
+      big(li.impressions), "impressions", `${fmtShort(li.date)} · ${li.postedBy} · ${big(li.clicks)} clicks`, () => goAn("linkedin"), li.link || null) : none("LinkedIn", "No posts in the last 30 days.")
   ];
 }
 

@@ -1721,3 +1721,18 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 .ax-cdot{width:7px; height:7px; border-radius:50%; border:0; padding:0; background:#d3d5da; cursor:pointer}
 .ax-cdot[aria-current="true"]{background:var(--ink); width:18px; border-radius:4px}
 .ax-trend.ch-linkedin{--accent:#0A66C2} .ax-trend.ch-newsletter{--accent:#1b1d22}
+/* Overview · Best this month: one card per channel */
+.ax-best3{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px}
+.bx{display:flex; flex-direction:column; gap:12px; text-align:left; font:inherit; color:inherit; text-decoration:none; border:0; cursor:pointer}
+.bx:hover{box-shadow:0 6px 20px rgba(20,22,30,.08)}
+.bx.off{cursor:default} .bx.off:hover{box-shadow:none}
+.bx-h{display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px} .bx-h .ax-sub{margin-left:auto; font-weight:400}
+.bx-b{display:flex; gap:12px; align-items:flex-start}
+.bx-th{position:relative; flex:none; width:64px; height:80px; border-radius:10px; overflow:hidden; background:#eef0f3; display:grid}
+.bx-th img{width:100%; height:100%; object-fit:cover}
+.bx-th .ax-ph{display:block; width:100%; height:100%} .bx-th .ax-ph span{display:none}
+.bx-ph{display:grid; place-items:center; width:100%; height:100%; color:#fff}
+.bx-t{font-size:14px; line-height:1.45; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden}
+.bx-v{display:flex; align-items:baseline; gap:8px; margin-top:auto} .bx-v b{font-size:26px; letter-spacing:-.02em}
+.bx-m{font-size:12px}
+@media (max-width:900px){ .ax-best3{grid-template-columns:1fr} }
