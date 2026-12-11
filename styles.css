@@ -1715,3 +1715,9 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 @media (max-width:900px){ .li-top{grid-template-columns:1fr} }
 .ch-linkedin .ax-spark i{background:#c3d9ef} .ch-linkedin .ax-spark i:last-child{background:#0A66C2}
 .ch-newsletter .ax-spark i{background:#d5d7dc} .ch-newsletter .ax-spark i:last-child{background:#1b1d22}
+/* Overview chart: flip between channels */
+.ax-chnav{margin-left:auto; display:flex; align-items:center; gap:6px}
+.ax-arrow.sm{width:30px; height:30px; font-size:18px}
+.ax-cdot{width:7px; height:7px; border-radius:50%; border:0; padding:0; background:#d3d5da; cursor:pointer}
+.ax-cdot[aria-current="true"]{background:var(--ink); width:18px; border-radius:4px}
+.ax-trend.ch-linkedin{--accent:#0A66C2} .ax-trend.ch-newsletter{--accent:#1b1d22}

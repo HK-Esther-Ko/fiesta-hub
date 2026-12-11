@@ -28,7 +28,7 @@ const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoV
 const NAV = [
   ["home","Home"],
   ["calendar","Calendar", () => [["month","Month"],["list","Week / List"],["grid","Instagram Grid"]].map(([k, l]) => [k, l, () => calView() === k, () => { S.calView = k; }])],
-  ["analytics","Analytics", () => [["overview","Overview"],["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
+  ["analytics","Analytics", () => [["overview","Overview"],["instagram","Instagram"],["newsletter","Newsletter"],["linkedin","LinkedIn"]].map(([k, l]) => [k, l, () => anTab() === k, () => { S.anTab = k; }])],
   ["requests","Requests", () => [["mine","For me"],["asked","I asked"],["all","Everyone"]].map(([k, l]) => [k, l, () => (S.reqFilter || "mine") === k, () => { S.reqFilter = k; }])],
   ["team","Team", () => [["chart","Event org chart"],["roles","Roles"]].map(([k, l]) => [k, l, () => (S.teamTab === "roles" ? "roles" : "chart") === k, () => { S.teamTab = k; save("hub.teamTab", k); }])],
   ["drive","Drive"],

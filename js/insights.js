@@ -1,7 +1,7 @@
 // Analytics pages built on the funnel (js/funnel.js): the Overview (all channels, light) and Instagram's Wins tab
 // (win rate, winners and why each one won). Instagram's Sheet and Account tabs live in funnel.js / analytics.js.
-import { nlCardBody } from "./newsletter.js";
-import { liCardBody } from "./linkedin.js";
+import { nlCardBody, nlIssues } from "./newsletter.js";
+import { liCardBody, liDays } from "./linkedin.js";
 import { S, h, icon, renderMain, parse, ymd, today, addDays, fmtShort, PLATFORMS, posts, firstThumb, chOf } from "./core.js";
 const BRAND = {Instagram:"#E1306C", LinkedIn:"#0A66C2", Newsletter:"#1b1d22"};
 import { openItem } from "./calendar.js";
@@ -31,9 +31,9 @@ function tile(r, i, on, onclick){
 }
 const uniqWinners = rows => [...new Map(rows.filter(r => r.winner).sort((a, b) => (b.index || 0) - (a.index || 0)).map(r => [r.c.id, r])).values()];
 
-/* ---------- one chart, many measures ---------- */
-// tabs switch the measure; the solid line is the last 12 weeks, the dashed line the 12 weeks before (same scale)
-const MEASURES = [["views","Views"],["likes","Likes"],["saves","Saves"],["shares","Shares"],["followers","Followers"]];
+/* ---------- one chart per channel, many measures ---------- */
+// arrows (or a swipe) move between Instagram, Newsletter and LinkedIn; tabs switch the measure;
+// the solid line is the last 12 weeks, the dashed line the 12 weeks before (same scale)
 function weekly(rows, k, weeksBack){
   const end = addDays(parse(today()), -6 - 7 * weeksBack);   // up to last week: this week's posts don't have their 7-day numbers yet
   return Array.from({length:12}, (_, i) => {
@@ -43,32 +43,65 @@ function weekly(rows, k, weeksBack){
     return inWeek.reduce((s, r) => s + (val(r, k) || 0), 0);
   });
 }
-function trendChart(rows){
-  const box = h("section",{class:"ax-panel ax-trend"}), title = h("div",{class:"ax-ptitle"}, h("span",{class:"ax-ico", style:`background:${BRAND.Instagram}`}, icon("instagram", 12)), h("h3",{},"Instagram posts, week by week"));
+// any dated rows, added up week by week (same weeks as above); rate = [numerator keys, denominator key]
+function weeks(rows, sumKey, back, rate){
+  const end = addDays(parse(today()), -6 - 7 * back);
+  return Array.from({length:12}, (_, i) => {
+    const from = ymd(addDays(end, -7 * (12 - i))), to = ymd(addDays(end, -7 * (11 - i)));
+    const w = rows.filter(r => r.date >= from && r.date < to), add = k => w.reduce((s, r) => s + (r[k] || 0), 0);
+    if (rate){ const d = add(rate[1]); return d ? rate[0].reduce((s, k) => s + add(k), 0) / d * 100 : null; }
+    return add(sumKey);
+  });
+}
+function channels(ig){
+  const days = liDays(), nl = nlIssues().map(r => ({...r, opensReal:r.opensNoMpp ?? r.opens}));
+  return [
+    {p:"Instagram", title:"Instagram posts, week by week", measures:[["views","Views"],["likes","Likes"],["saves","Saves"],["shares","Shares"],["followers","Followers"]],
+      series:(k, back) => weekly(ig, k, back), carry:k => k === "followers", empty:"Shows once a few posts have numbers."},
+    {p:"Newsletter", title:"Newsletter, week by week", measures:[["openRate","Open rate","%"],["clickRate","Click rate","%"],["opensReal","Opens"],["clicks","Clicks"],["unsubs","Unsubscribes"]],
+      series:(k, back) => k === "openRate" ? weeks(nl, null, back, [["opensReal"], "delivered"]) : k === "clickRate" ? weeks(nl, null, back, [["clicks"], "delivered"]) : weeks(nl, k, back),
+      carry:k => k === "openRate" || k === "clickRate", empty:"Shows once Mailchimp's file is imported."},
+    {p:"LinkedIn", title:"LinkedIn page, week by week", measures:[["imp","Impressions"],["clicks","Clicks"],["react","Reactions"],["er","Engagement rate","%"]],
+      series:(k, back) => k === "er" ? weeks(days, null, back, [["clicks","react","comm","repost"], "imp"]) : weeks(days, k, back),
+      carry:() => false, empty:"Shows once LinkedIn's file is imported."}
+  ];
+}
+function trendChart(ig){
+  const chans = channels(ig), box = h("section",{class:"ax-panel ax-trend"});
+  S.axM = S.axM || {};
   const draw = () => {
-    const k = S.axMeasure || "views", label = MEASURES.find(m => m[0] === k)[1];
-    const fill = a => { let last = null; return a.map(v => v == null ? last : (last = v)); };   // followers: carry the last known count
-    let cur = weekly(rows, k, 0), prev = weekly(rows, k, 12);
-    if (k === "followers"){ cur = fill(cur); prev = fill(prev); }
+    const ci = Math.max(0, Math.min(chans.length - 1, S.axCh || 0)), ch = chans[ci];
+    box.className = `ax-panel ax-trend ch-${ch.p.toLowerCase()}`;
+    const go = d => { S.axCh = (ci + d + chans.length) % chans.length; draw(); };
+    const title = h("div",{class:"ax-ptitle"}, h("span",{class:"ax-ico", style:`background:${BRAND[ch.p]}`}, icon(PLATFORMS[ch.p].icon, 12)), h("h3",{}, ch.title),
+      h("div",{class:"ax-chnav"}, h("button",{class:"ax-arrow sm", type:"button", "aria-label":"Previous channel", onclick:() => go(-1)}, "‹"),
+        ...chans.map((c, i) => h("button",{class:"ax-cdot", type:"button", "aria-label":c.p, "aria-current":i === ci ? "true" : null, title:c.p, onclick:() => { S.axCh = i; draw(); }})),
+        h("button",{class:"ax-arrow sm", type:"button", "aria-label":"Next channel", onclick:() => go(1)}, "›")));
+    const [k, label, unit] = ch.measures.find(x => x[0] === S.axM[ch.p]) || ch.measures[0], isPct = unit === "%", flat = ch.carry(k);
+    const fill = a => { let last = null; return a.map(v => v == null ? last : (last = v)); };   // carry the last known value over empty weeks
+    let cur = ch.series(k, 0), prev = ch.series(k, 12);
+    if (flat){ cur = fill(cur); prev = fill(prev); }
     const labels = Array.from({length:12}, (_, i) => fmtShort(ymd(addDays(parse(today()), -6 - 7 * (12 - i)))));
     const nums = [...cur, ...prev].filter(v => v != null);
-    const tabs = h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...MEASURES.map(([m, l]) =>
-      h("button",{type:"button", "aria-pressed":String(m === k), onclick:() => { S.axMeasure = m; draw(); }}, l)),
+    const fmt = v => isPct ? `${v.toFixed(1)}%` : Math.round(v).toLocaleString("en-US");
+    const tabs = h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...ch.measures.map(([mk, l]) =>
+      h("button",{type:"button", "aria-pressed":String(mk === k), onclick:() => { S.axM[ch.p] = mk; draw(); }}, l)),
       h("div",{class:"ax-legend"}, h("span",{}, h("i"), "Last 12 weeks"), h("span",{}, h("i",{class:"prev"}), "12 weeks before")));
-    if (nums.length < 2 || !Math.max(...nums)){ box.replaceChildren(title, tabs, h("div",{class:"empty"},"Shows once a few posts have numbers.")); return; }
+    if (nums.length < 2 || !Math.max(...nums)){ box.replaceChildren(title, tabs, h("div",{class:"empty"}, ch.empty)); return; }
     const W = 720, H = 220, L = 46, R = 10, T = 10, B = 24;
-    let lo = k === "followers" ? Math.min(...nums) : 0, hi = Math.max(...nums);
-    const step = [1,2,5,10,20,50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000].find(s => (hi - lo) / s <= 4) || 100000;
+    let lo = flat ? Math.min(...nums) : 0, hi = Math.max(...nums);
+    const step = [.5,1,2,5,10,20,50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000].find(s => (hi - lo) / s <= 4) || 100000;
     lo = Math.floor(lo / step) * step; hi = Math.max(lo + step, Math.ceil(hi / step) * step);
     const x = i => L + (W - L - R) * i / 11, y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     const line = a => a.map((v, i) => v == null ? "" : `${a.slice(0, i).some(u => u != null) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-    const ticks = []; for (let t = lo; t <= hi; t += step) ticks.push(t);
+    const ticks = []; for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(t);
+    const axis = t => isPct ? `${step < 1 ? t.toFixed(1) : Math.round(t)}%` : big(t);
     const wrap = h("div",{class:"ax-chart"});
-    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${label} by week">
-      ${ticks.map(t => `<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" class="ax-grid"/><text x="${L-8}" y="${y(t)+4}" text-anchor="end" class="ax-axis">${big(t)}</text>`).join("")}
-      ${[0,3,6,9,11].map(i => `<text x="${x(i)}" y="${H-6}" text-anchor="middle" class="ax-axis">${labels[i]}</text>`).join("")}
+    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${ch.p} ${label} by week">
+      ${ticks.map(t => `<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" class="ax-grid"/><text x="${L-8}" y="${y(t)+4}" text-anchor="end" class="ax-axis">${axis(t)}</text>`).join("")}
+      ${[0,3,6,9,11].map(i => `<text x="${x(i)}" y="${H-6}" text-anchor="${i === 0 ? "start" : i === 11 ? "end" : "middle"}" class="ax-axis">${labels[i]}</text>`).join("")}
       <path d="${line(prev)}" class="ax-prev"/>
-      ${k === "followers" ? "" : `<path d="${line(cur)} L${x(11)},${y(lo)} L${x(0)},${y(lo)} Z" class="ax-area"/>`}
+      ${flat || cur.some(v => v == null) ? "" : `<path d="${line(cur)} L${x(11)},${y(lo)} L${x(0)},${y(lo)} Z" class="ax-area"/>`}
       <path d="${line(cur)}" class="ax-line"/>
       <line class="ax-cross" y1="${T}" y2="${H-B}" visibility="hidden"/><circle class="ax-dot" r="5" visibility="hidden"/>
       <rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent" class="ax-hit"/></svg>`;
@@ -79,12 +112,16 @@ function trendChart(rows){
       if (cur[i] == null) return;
       cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
       dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(cur[i])); dot.setAttribute("visibility", "visible");
-      const d = prev[i] ? Math.round((cur[i] - prev[i]) / prev[i] * 100) : null;
-      tip.replaceChildren(h("div",{class:"small"}, `Week of ${labels[i]}`), h("b",{}, `${cur[i].toLocaleString("en-US")} ${label.toLowerCase()}`),
-        d == null ? null : h("span",{class:"small"}, ` · ${d >= 0 ? "+" : ""}${d}% vs before`));
+      const d = prev[i] == null ? null : isPct ? cur[i] - prev[i] : prev[i] ? Math.round((cur[i] - prev[i]) / prev[i] * 100) : null;
+      tip.replaceChildren(h("div",{class:"small"}, `Week of ${labels[i]}`), h("b",{}, `${fmt(cur[i])} ${label.toLowerCase()}`),
+        d == null ? null : h("span",{class:"small"}, isPct ? ` · ${d >= 0 ? "+" : ""}${d.toFixed(1)} pts vs before` : ` · ${d >= 0 ? "+" : ""}${d}% vs before`));
       tip.hidden = false; tip.style.left = `${x(i) / W * 100}%`; tip.style.top = `${y(cur[i]) / H * 100}%`;
     });
     wrap.querySelector(".ax-hit").addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+    // swipe left / right on the chart to change channel
+    let sx0 = null;
+    wrap.addEventListener("touchstart", e => { sx0 = e.touches[0].clientX; }, {passive:true});
+    wrap.addEventListener("touchend", e => { if (sx0 == null) return; const dx = e.changedTouches[0].clientX - sx0; sx0 = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); });
     box.replaceChildren(title, tabs, wrap);
   };
   draw(); return box;
@@ -120,7 +157,7 @@ export function viewOverview(){
         h("div",{class:"ax-sub"}, "post views, last 30 days"),
         h("div",{class:"ax-spark", "aria-hidden":"true"}, ...spark.map(v => h("i",{style:`height:${Math.max(6, v / sHi * 100)}%`}))),
         h("div",{class:"ax-chan-w"}, h("b",{}, `${wins.length} winner${wins.length === 1 ? "" : "s"}`), ` · win rate ${rate}%`)]),
-      card("LinkedIn", liCardBody()), card("Newsletter", nlCardBody())),
+      card("Newsletter", nlCardBody()), card("LinkedIn", liCardBody())),
     h("div",{class:"ax-mid"},
       trendChart(ig),
       h("aside",{class:"ax-panel"}, h("h3",{},"Just published"),

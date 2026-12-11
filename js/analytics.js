@@ -65,7 +65,7 @@ export function lineChart(rows, key, size){
 }
 
 // tabs: Overview (every channel, light), Instagram (Wins · Sheet · Account), LinkedIn and Newsletter (coming soon)
-const AN_TABS = [["overview","Overview"],["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]];
+const AN_TABS = [["overview","Overview"],["instagram","Instagram"],["newsletter","Newsletter"],["linkedin","LinkedIn"]];
 const SOON = new Set();
 const BRAND = {instagram:["#E1306C","instagram"], linkedin:["#0A66C2","linkedin"], newsletter:["#1b1d22","newsletter"]};
 // older links and buttons still say dashboard / sheet / picks / monthly
