@@ -1,7 +1,8 @@
 // Analytics · Newsletter: every Mailchimp issue (FIESTA Focus and FoundHERs HERald) from the newsletters collection.
 // Filled from Mailchimp's "Detailed message performance" CSV (Analytics › Marketing dashboard › Compare message performance › Export)
 // until the API is connected. Import only adds or updates issues; it never deletes one.
-import { S, db, h, isAdmin, renderMain, toast, dbErr, parse } from "./core.js";
+import { S, db, h, isAdmin, renderMain, toast, dbErr, parse, safeUrl, posts, nlIssueOf, input, field, icon } from "./core.js";
+import { modal, closeModal } from "./post.js";
 import { newsletterNumbers } from "./funnel.js";
 
 export const NL_BRANDS = {"FIESTA Focus":"#e0622a", "FoundHERs HERald":"#c2477f"};
@@ -14,6 +15,28 @@ const num = v => v == null ? "—" : Number(v).toLocaleString("en-US");
 const day = d => parse(d).toLocaleDateString("en-US", {month:"short", day:"numeric"});
 const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 const unsubRate = r => r.delivered ? r.unsubs / r.delivered * 100 : null;
+
+// the issue's web link: saved on the issue, or the link on its calendar card
+const issueLink = r => safeUrl(r.url) || safeUrl(posts().find(c => c.platforms?.includes("Newsletter") && c.postUrls?.Newsletter && nlIssueOf(c, c.ch?.Newsletter?.date)?.id === r.id)?.postUrls?.Newsletter);
+function editLink(r){
+  const el = input("nl-url", r.url || issueLink(r) || "", {type:"url", placeholder:"https://mailchi.mp/… or the campaign archive link"});
+  const msg = h("p",{class:"small muted", role:"status"});
+  const save = async () => {
+    const u = el.value.trim();
+    if (u && !safeUrl(u)){ msg.textContent = "Links need to start with https://"; return; }
+    try{ await db.collection("newsletters").doc(r.id).set({url:u, updatedAt:new Date().toISOString()}, {merge:true}); closeModal(); toast(u ? "Link saved." : "Link removed."); }
+    catch(e){ msg.textContent = dbErr(e); }
+  };
+  el.onkeydown = e => { if (e.key === "Enter") save(); };
+  modal(h("h2",{}, "Link to this issue"), [h("p",{class:"sub"}, `${r.brand} · ${day(r.date)} · ${r.subject}`),
+    field("Web version", el, true), h("p",{class:"small muted"}, "In Mailchimp: open the sent campaign › View email › copy the web link. It shows here and on the calendar card."), msg],
+    [h("button",{class:"btn", type:"button", onclick:closeModal}, "Cancel"), h("button",{class:"btn primary", type:"button", onclick:save}, "Save")]);
+  setTimeout(() => el.focus(), 50);
+}
+// the subject as a link to the issue; admins can add or change it
+const subjLink = (r, cls) => { const u = issueLink(r);
+  return h("span",{class:"nl-sl " + (cls || "")}, u ? h("a",{href:u, target:"_blank", rel:"noopener", title:"Open the issue"}, r.subject, " ↗") : h("span",{}, r.subject),
+    isAdmin() ? h("button",{class:"nl-addlink", type:"button", title:u ? "Change link" : "Add link", onclick:() => editLink(r)}, u ? "Edit" : "+ Link") : null); };
 
 // Mailchimp's CSV → issues (the 5-person re-sends and tests are skipped)
 function parseCsv(text){
@@ -130,7 +153,7 @@ export function viewNewsletter(subnav){
     const vs = (v, base, lowerBetter) => { if (v == null || base == null) return null; const d = v - base; return h("small",{class:(lowerBetter ? d <= 0 : d >= 0) ? "up" : "down"}, `${d >= 0 ? "+" : ""}${d.toFixed(1)} pts vs usual`); };
     return h("section",{class:"ax-panel nl-last"},
       h("div",{class:"nl-last-h"}, h("i",{style:`background:${NL_BRANDS[brand]}`}), h("b",{}, brand), h("span",{class:"ax-sub"}, `Latest · ${day(last.date)}`)),
-      h("p",{class:"nl-subj"}, last.subject),
+      h("p",{class:"nl-subj"}, subjLink(last)),
       h("div",{class:"nl-kpis"},
         h("div",{}, h("span",{class:"ax-sub"},"Open rate"), h("b",{}, pct(last.openRate)), vs(last.openRate, avg(prev.map(r => r.openRate).filter(v => v != null)))),
         h("div",{}, h("span",{class:"ax-sub"},"Click rate"), h("b",{}, pct(last.clickRate)), vs(last.clickRate, avg(prev.map(r => r.clickRate).filter(v => v != null)))),
@@ -152,7 +175,7 @@ export function viewNewsletter(subnav){
     h("details",{class:"ax-fold"}, h("summary",{}, `All issues (${list.length})`),
       h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
         h("thead",{}, h("tr",{}, h("th",{},"Sent"), h("th",{},"Newsletter"), h("th",{},"Subject"), h("th",{class:"num"},"Delivered"), h("th",{class:"num"},"Open rate"), h("th",{class:"num"},"Click rate"), h("th",{class:"num"},"Clicks"), h("th",{class:"num"},"Unsubscribed"))),
-        h("tbody",{}, ...list.slice().reverse().map(r => h("tr",{}, h("td",{}, day(r.date)), h("td",{}, h("span",{class:"nl-dot", style:`background:${NL_BRANDS[r.brand]}`}), r.brand), h("td",{}, r.subject),
+        h("tbody",{}, ...list.slice().reverse().map(r => h("tr",{}, h("td",{}, day(r.date)), h("td",{}, h("span",{class:"nl-dot", style:`background:${NL_BRANDS[r.brand]}`}), r.brand), h("td",{}, subjLink(r)),
           h("td",{class:"mono"}, num(r.delivered)), h("td",{class:"mono"}, pct(r.openRate)), h("td",{class:"mono"}, pct(r.clickRate)), h("td",{class:"mono"}, num(r.clicks)), h("td",{class:"mono"}, num(r.unsubs)))))))),
     // what Mailchimp's file doesn't have: sponsor, lead feature clicks, top link, replies (typed per calendar issue)
     h("details",{class:"ax-fold"}, h("summary",{}, "Typed in by hand: sponsor, lead feature clicks, top link"), newsletterNumbers()),

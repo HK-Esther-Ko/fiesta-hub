@@ -179,8 +179,16 @@ export function normItem(c){
 export const TZ = "America/Chicago";
 export const CH_LABEL = {planned:"Planned", draft:"Draft", scheduled:"Scheduled", finish:"Finish in Instagram", published:"Published"};
 export const chLabel = (p, st) => st === "published" && p === "Newsletter" ? "Sent" : CH_LABEL[st];
+// the sent Mailchimp issue a calendar newsletter card stands for (same newsletter, within 3 days)
+export function nlIssueOf(c, date){
+  const brand = c.brand === "FoundHERs" || /herald/i.test(c.title || "") ? "FoundHERs HERald" : "FIESTA Focus", d = date || c.publishDate;
+  if (!d) return null;
+  const t = parse(d).getTime();
+  return (S.newsletters || []).filter(r => r.brand === brand && Math.abs(parse(r.date).getTime() - t) <= 3 * 864e5)
+    .sort((a, b) => Math.abs(parse(a.date).getTime() - t) - Math.abs(parse(b.date).getTime() - t))[0] || null;
+}
 export function chOf(c, p){
-  const x = c.ch?.[p] || {}, link = safeUrl(c.postUrls?.[p]);
+  const x = c.ch?.[p] || {}, link = safeUrl(c.postUrls?.[p]) || (p === "Newsletter" ? safeUrl(nlIssueOf(c, x.date)?.url) : null);
   const legacyDone = !c.ch?.[p] && c.status === "published";
   const state = link || legacyDone || x.state === "published" ? "published" : x.state === "scheduled" || x.state === "publishing" ? "scheduled"
     : p === "Instagram" && x.finishInApp ? "finish" : x.caption || (c.media || []).length ? "draft" : "planned";
