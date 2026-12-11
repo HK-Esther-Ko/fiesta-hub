@@ -136,11 +136,12 @@ export function viewNewsletter(subnav){
         h("div",{}, h("span",{class:"ax-sub"},"Click rate"), h("b",{}, pct(last.clickRate)), vs(last.clickRate, avg(prev.map(r => r.clickRate).filter(v => v != null)))),
         h("div",{}, h("span",{class:"ax-sub"},"Delivered"), h("b",{}, num(last.delivered)), h("small",{class:"ax-sub"}, `${num(last.unsubs)} unsubscribed`))));
   });
-  const filt = h("select",{class:"an-sel", "aria-label":"Newsletter", onchange:e => { S.nlBrand = e.target.value || null; renderMain(); }},
-    h("option",{value:""},"Both newsletters"), ...Object.keys(NL_BRANDS).map(k => h("option",{value:k}, k))); filt.value = b || "";
+  const filt = h("nav",{class:"nl-brands", "aria-label":"Newsletter"}, ...[[null,"Both"], ...Object.keys(NL_BRANDS).map(k => [k, k])].map(([k, l]) =>
+    h("button",{type:"button", "aria-current":k === b ? "page" : null, onclick:() => { S.nlBrand = k; renderMain(); }}, k ? h("i",{style:`background:${NL_BRANDS[k]}`}) : null, l)));
   const latest = all[all.length - 1];
   return [
-    h("div",{class:"ax-subrow"}, subnav, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), h("div",{class:"row"}, filt, range, right)),
+    h("div",{class:"ax-subrow"}, subnav, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), h("div",{class:"row"}, range, right)),
+    filt,
     h("div",{class:"nl-strip"}, ...strip),
     ...performance(list, rk),
     h("section",{class:"ax-panel"},
