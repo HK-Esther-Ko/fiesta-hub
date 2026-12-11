@@ -7,6 +7,8 @@
 // The team edits everything on the hub (Analytics → Sheet / Newsletter / Monthly); this sheet is its copy. For a
 // column the hub keeps, the hub's value wins. The sync still never deletes a row, never writes a blank over a filled
 // cell (so anything only the sheet has stays), and never touches a formula (scores, winners, ranks, rates).
+// One thing goes the other way: a Manual winner ticked here (TRUE) on a post the hub hasn't decided on is copied to the
+// hub as a winner. Unticking happens on the hub (Analytics → Sheet), which then unticks it here too.
 // It reads the hub as the Google account that runs it, so run it from an account that owns the Firebase project.
 
 const HUB_PROJECT = "fiesta-hub-68418";
@@ -29,6 +31,14 @@ function onOpen(){
     .addItem("Stop syncing", "stopHubSync")
     .addToUi();
 }
+// someone ticked Manual winner here: the next 5-minute sync sends it to the hub
+function onEdit(e){
+  try{
+    const r = e && e.range;
+    if (r && r.getSheet().getName() === "Content Log" && r.getColumn() <= COL.manualWinner && r.getLastColumn() >= COL.manualWinner)
+      PropertiesService.getScriptProperties().setProperty("SHEET_WINNER_EDITED", "1");
+  }catch(err){}
+}
 function previewHubSync(){ const r = runHubSync(false); SpreadsheetApp.getActive().toast(`${r.summary} Nothing was written; see the Sync preview tab.`, "Fiesta Hub", 10); }
 function syncHubToSheet(){ const r = runHubSync(true); SpreadsheetApp.getActive().toast(r.summary, "Fiesta Hub", 8); }
 // the 5-minute timer: first asks the hub whether anything changed since the last sync (one cheap query), and only
@@ -36,8 +46,9 @@ function syncHubToSheet(){ const r = runHubSync(true); SpreadsheetApp.getActive(
 function autoHubSync(){
   const props = PropertiesService.getScriptProperties(), last = props.getProperty("HUB_LAST_SYNC") || "";
   const started = new Date().toISOString();
-  const changed = !last || hubChangedSince("content", last) || hubChangedSince("kpis", last);
-  if (changed) runHubSync(true);
+  const edited = props.getProperty("SHEET_WINNER_EDITED") === "1";
+  const changed = edited || !last || hubChangedSince("content", last) || hubChangedSince("kpis", last);
+  if (changed){ props.deleteProperty("SHEET_WINNER_EDITED"); runHubSync(true); }
   props.setProperty("HUB_LAST_SYNC", started);
 }
 function startHubSync(){
@@ -55,11 +66,14 @@ function runHubSync(apply){
     const ss = SpreadsheetApp.getActive(), tz = ss.getSpreadsheetTimeZone();
     const team = Object.fromEntries(hubList("team").map(t => [t.id, String(t.name || "").split(/\s+/)[0]]));
     const content = hubList("content"), changes = [];
-    const added = syncContentLog(ss, tz, team, content, apply, changes) + syncNewsletter(ss, tz, content, apply, changes);
+    const winners = [];
+    const added = syncContentLog(ss, tz, team, content, apply, changes, winners) + syncNewsletter(ss, tz, content, apply, changes);
+    if (apply) winners.forEach(w => hubPatch(`content/${w.id}`, {[`perfWinner.${w.p}`]:true, updatedAt:new Date().toISOString()}));
     syncMonthly(ss, tz, apply, changes);
     const cells = changes.filter(c => c.kind === "cell").length;
     if (!apply) writePreview(ss, changes);
-    return {summary:`${added} new row${added === 1 ? "" : "s"}, ${cells} cell${cells === 1 ? "" : "s"} ${apply ? "updated" : "to update"}.`};
+    const back = winners.length ? ` ${winners.length} winner${winners.length === 1 ? "" : "s"} ticked here ${apply ? "sent" : "to send"} to the hub.` : "";
+    return {summary:`${added} new row${added === 1 ? "" : "s"}, ${cells} cell${cells === 1 ? "" : "s"} ${apply ? "updated" : "to update"}.${back}`};
   } finally { lock.releaseLock(); }
 }
 
@@ -85,7 +99,7 @@ function writeBlocks(sh, ctx, blocks, last){
 const sheetYmd = (v, tz) => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd") : String(v || "");
 
 /* ---------- Content Log ---------- */
-function syncContentLog(ss, tz, team, content, apply, changes){
+function syncContentLog(ss, tz, team, content, apply, changes, winners){
   const sh = ss.getSheetByName("Content Log");
   const range = sh.getRange(2, 1, sh.getMaxRows() - 1, 30), values = range.getValues(), formulas = range.getFormulas();
   const ctx = {values, formulas, dirty:new Set(), changes, first:2, tab:"Content Log"};
@@ -127,6 +141,12 @@ function syncContentLog(ss, tz, team, content, apply, changes){
         changes.push({kind:"row", row:r + 2, what:`${c.publishDate} · ${p} · ${c.title}`});
       }
       claimed.add(r); byHub[hubId] = r;
+      // ticked here, and the hub hasn't decided (never ticked or unticked it there): it becomes a winner on the hub too
+      const hubSays = (c.perfWinner || {})[p], mw = formulas[r][COL.manualWinner - 1], sheetTicked = mw ? /^=TRUE\(\)$/i.test(mw) : values[r][COL.manualWinner - 1] === true;
+      if (sheetTicked && hubSays === undefined){
+        winners.push({id:c.id, p}); want.manualWinner = true;
+        changes.push({kind:"winner", row:r + 2, what:`${c.publishDate} · ${p} · ${c.title}: winner → hub`});
+      }
       // a new row starts with Manual winner unticked only if the hub ticked it; otherwise the sheet's default stays
       if (!want.manualWinner && !formulas[r][COL.manualWinner - 1] && values[r][COL.manualWinner - 1] === "") delete want.manualWinner;
       // the owner isn't edited on the hub's sheet, so a name typed here stays
@@ -217,7 +237,7 @@ function writePreview(ss, changes){
   const sh = ss.getSheetByName("Sync preview") || ss.insertSheet("Sync preview");
   sh.clear();
   const rows = [["What", "Sheet row", "Column", "Now", "Will become"]];
-  changes.slice(0, 2000).forEach(c => rows.push(c.kind === "row" ? ["New row", c.row, "", "", c.what] : ["Update", c.row, c.column, String(c.from), String(c.to)]));
+  changes.slice(0, 2000).forEach(c => rows.push(c.kind === "row" ? ["New row", c.row, "", "", c.what] : c.kind === "winner" ? ["Winner to hub", c.row, "Manual winner", "", c.what] : ["Update", c.row, c.column, String(c.from), String(c.to)]));
   if (changes.length > 2000) rows.push(["…", "", "", "", `${changes.length - 2000} more`]);
   sh.getRange(1, 1, rows.length, 5).setValues(rows);
   sh.getRange(1, 1, 1, 5).setFontWeight("bold");
@@ -239,6 +259,16 @@ function hubList(coll){
   return out;
 }
 // true when at least one document in the collection has updatedAt after the given time (reads at most one document)
+// change only the given fields of one hub document (dotted paths), never the rest of it
+function hubPatch(path, fields){
+  const nested = {};
+  for (const k in fields){ const parts = k.split("."); let o = nested; parts.slice(0, -1).forEach(x => { o = o[x] = o[x] || {}; }); o[parts[parts.length - 1]] = fields[k]; }
+  const toV = v => typeof v === "boolean" ? {booleanValue:v} : typeof v === "number" ? {doubleValue:v} : v && typeof v === "object" ? {mapValue:{fields:Object.fromEntries(Object.entries(v).map(([a, b]) => [a, toV(b)]))}} : {stringValue:String(v)};
+  const mask = Object.keys(fields).map(k => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
+  const res = UrlFetchApp.fetch(`${HUB_DOCS}/${path}?${mask}&currentDocument.exists=true`, {method:"patch", contentType:"application/json", muteHttpExceptions:true,
+    headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()}, payload:JSON.stringify({fields:Object.fromEntries(Object.entries(nested).map(([a, b]) => [a, toV(b)]))})});
+  if (res.getResponseCode() >= 300) Logger.log(`Couldn't update the hub (${path}): ${res.getContentText().slice(0, 200)}`);
+}
 function hubChangedSince(coll, iso){
   const res = UrlFetchApp.fetch(`${HUB_DOCS}:runQuery`, {method:"post", contentType:"application/json", muteHttpExceptions:true,
     headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()},

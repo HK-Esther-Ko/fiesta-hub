@@ -5,7 +5,9 @@ import { S, db, h, isAdmin, renderMain, toast, dbErr, parse } from "./core.js";
 
 export const NL_BRANDS = {"FIESTA Focus":"#e0622a", "FoundHERs HERald":"#c2477f"};
 const short = k => k === "FIESTA Focus" ? "ff" : "fh";
-export const nlIssues = () => (S.newsletters || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+// open rate as Mailchimp's dashboard shows it: real opens only, without Apple Mail's automatic ones (MPP)
+export const nlIssues = () => (S.newsletters || []).map(r => ({...r, openRateAll:r.openRate,
+  openRate:r.opensNoMpp != null && r.delivered ? r.opensNoMpp / r.delivered * 100 : r.openRate})).sort((a, b) => a.date.localeCompare(b.date));
 const pct = v => v == null ? "—" : `${(+v).toFixed(1)}%`;
 const num = v => v == null ? "—" : Number(v).toLocaleString("en-US");
 const day = d => parse(d).toLocaleDateString("en-US", {month:"short", day:"numeric"});
@@ -77,6 +79,40 @@ function chart(list, key){
   const wrap = h("div",{class:"lc"}); wrap.innerHTML = svg.join(""); return wrap;
 }
 
+const RANGES = [["30","Last 30 days",30],["90","Last 90 days",90],["365","Last 12 months",365]];
+const sum = (a, k) => a.reduce((s, r) => s + (r[k] || 0), 0);
+const totals = a => { const d = sum(a, "delivered"), o = sum(a, "opensNoMpp") || sum(a, "opens");
+  return {n:a.length, sends:sum(a, "sends"), delivered:d, bounces:sum(a, "bounces"), opens:o, clicks:sum(a, "clicks"), unsubs:sum(a, "unsubs"), spam:sum(a, "spam"),
+    openRate:d ? o / d * 100 : null, clickRate:d ? sum(a, "clicks") / d * 100 : null, unsubRate:d ? sum(a, "unsubs") / d * 100 : null}; };
+// totals for the chosen period, each against the period just before it (as Mailchimp's dashboard does)
+function performance(list, rk){
+  const days = RANGES.find(r => r[0] === rk)[2], now = new Date(); now.setHours(0, 0, 0, 0);
+  const iso = d => d.toISOString().slice(0, 10), from = new Date(now), prevFrom = new Date(now);
+  from.setDate(from.getDate() - days); prevFrom.setDate(prevFrom.getDate() - days * 2);
+  const cur = totals(list.filter(r => r.date > iso(from))), prev = totals(list.filter(r => r.date > iso(prevFrom) && r.date <= iso(from)));
+  const ch = (a, b, lowerBetter, rate) => { if (a == null || !b || !prev.n) return h("small",{class:"ax-sub"}, prev.n ? "—" : "no earlier issues");
+    const d = (a - b) / b * 100, good = lowerBetter ? d <= 0 : d >= 0; return h("small",{class:good ? "up" : "down"}, `${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(1)}% vs the ${days} days before`); };
+  const tile = (l, v, c, tip) => h("div",{title:tip || null}, h("span",{class:"ax-sub"}, l), h("b",{}, v), c);
+  const funnel = [["Delivered", cur.delivered], ["Opened", cur.opens], ["Clicked", cur.clicks]], top = Math.max(1, cur.delivered);
+  return [
+    h("section",{class:"ax-strip"},
+      tile("Issues sent", num(cur.n), h("small",{class:"ax-sub"}, `${num(cur.sends)} emails`)),
+      tile("Open rate", pct(cur.openRate), ch(cur.openRate, prev.openRate), "Real opens only, without Apple Mail's automatic ones (as in Mailchimp's dashboard)"),
+      tile("Click rate", pct(cur.clickRate), ch(cur.clickRate, prev.clickRate)),
+      tile("Unsubscribe rate", cur.unsubRate == null ? "—" : `${cur.unsubRate.toFixed(2)}%`, ch(cur.unsubRate, prev.unsubRate, true)),
+      tile("Delivered", num(cur.delivered), ch(cur.delivered, prev.delivered))),
+    h("div",{class:"nl-two"},
+      h("section",{class:"ax-panel"}, h("h3",{},"From inbox to click"), h("span",{class:"ax-sub"}, "how many people took each step"),
+        h("div",{class:"nl-funnel"}, ...funnel.map(([l, v], i) => h("div",{class:"nl-step"},
+          h("div",{class:"nl-step-h"}, h("span",{}, l), h("b",{}, num(v)),
+            i ? h("small",{class:"ax-sub"}, `${funnel[i - 1][1] ? (v / funnel[i - 1][1] * 100).toFixed(1) : 0}% of ${funnel[i - 1][0].toLowerCase()}`) : h("small",{class:"ax-sub"},"emails that arrived")),
+          h("div",{class:"nl-track"}, h("i",{style:`width:${Math.max(1.5, v / top * 100)}%`})))))),
+      h("section",{class:"ax-panel"}, h("h3",{},"Delivery"), h("span",{class:"ax-sub"}, "every issue in the period, added up"),
+        h("dl",{class:"nl-dl"}, ...[["Emails sent", num(cur.sends)], ["Delivered", num(cur.delivered)], ["Bounced", `${num(cur.bounces)} · ${cur.sends ? (cur.bounces / cur.sends * 100).toFixed(1) : 0}%`],
+          ["Unsubscribed", num(cur.unsubs)], ["Spam reports", num(cur.spam)]].flatMap(([k, v]) => [h("dt",{}, k), h("dd",{}, v)]))))
+  ];
+}
+
 export function viewNewsletter(){
   const all = nlIssues();
   const right = isAdmin() ? h("button",{class:"btn", type:"button", onclick:importCsv, title:"Mailchimp › Analytics › Marketing dashboard › Compare message performance › Export"},"Import Mailchimp CSV") : null;
@@ -84,6 +120,8 @@ export function viewNewsletter(){
     h("p",{},"In Mailchimp: Analytics › Marketing dashboard › Compare message performance › Export. Then import that file here."), right)];
   const b = S.nlBrand && NL_BRANDS[S.nlBrand] ? S.nlBrand : null, list = all.filter(r => !b || r.brand === b);
   const key = METRICS.some(([k]) => k === S.nlKey) ? S.nlKey : "openRate";
+  const rk = RANGES.some(r => r[0] === S.nlRange) ? S.nlRange : "365";
+  const range = h("select",{class:"an-sel", "aria-label":"Period", onchange:e => { S.nlRange = e.target.value; renderMain(); }}, ...RANGES.map(([k, l]) => h("option",{value:k}, l))); range.value = rk;
   // the latest issue of each newsletter against that newsletter's last six
   const strip = Object.keys(NL_BRANDS).filter(k => !b || k === b).map(brand => {
     const mine = all.filter(r => r.brand === brand); if (!mine.length) return null;
@@ -101,8 +139,9 @@ export function viewNewsletter(){
     h("button",{type:"button", "aria-current":k === b ? "page" : null, onclick:() => { S.nlBrand = k; renderMain(); }}, l)));
   const latest = all[all.length - 1];
   return [
-    h("div",{class:"ax-subrow"}, filt, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), right),
+    h("div",{class:"ax-subrow"}, filt, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), h("div",{class:"row"}, range, right)),
     h("div",{class:"nl-strip"}, ...strip),
+    ...performance(list, rk),
     h("section",{class:"ax-panel"},
       h("div",{class:"nl-ch-h"},
         h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...METRICS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === key), onclick:() => { S.nlKey = k; renderMain(); }}, l))),
