@@ -1,5 +1,5 @@
 // Home: what's happening now. The winner, my to-do, this week, what just went up, and this month's numbers in one line.
-import { S, h, icon, isAdmin, registerView, setView, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, safeUrl, nextMeeting, BRANDS, PLATFORMS, posts, isDone,
+import { S, h, icon, isAdmin, registerView, renderMain, setView, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, safeUrl, nextMeeting, BRANDS, PLATFORMS, posts, isDone,
   ownersFor, isMyTask, card, linkBtn, relTime, firstThumb, chOf } from "./core.js";
 import { openItem, weekAgenda } from "./calendar.js";
 import { openTask, taskRow } from "./requests.js";
@@ -7,6 +7,7 @@ import { kpiRows, change, num, signed, monthLabel } from "./analytics.js";
 import { funnelRows, openPerf, explainIndex, needsNumbers, fillNumbers } from "./funnel.js";
 import { CHANNELS, channelUrl } from "./drive.js";
 import { openMeeting, openMeetingSchedule, meetEvery } from "./meeting.js";
+import { gConnected, gEventsOn, gTasks, gTime, connectRow, staleRow, initGcal } from "./gcal.js";
 
 const short = v => v == null ? "—" : Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(0)}K` : Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(Math.round(v));
 // the media team meeting, at the top of Home only on meeting days
@@ -59,6 +60,7 @@ function todoCard(me, open, myPosts){
     h("span",{class:"pf", style:`--c:${BRANDS[c.brand].c}`}, icon(PLATFORMS[c.platform].icon, 14)),
     h("div",{class:"item-b"}, h("div",{class:"t"}, c.title), h("div",{class:"meta"}, `${daysUntil(c.publishDate) === 0 ? "Today" : fmtShort(c.publishDate)} · ${c.platforms.join(" + ")}`)));
   const n = open.length + myPosts.length + owe.length;
+  if (gConnected()) return dayCard(open, myPosts, owe, postRow);
   return card("My to-do", linkBtn("Add a task", () => openTask(null)),
     n ? h("div",{class:"list"},
       ...myPosts.slice(0, 3).map(postRow),
@@ -67,7 +69,52 @@ function todoCard(me, open, myPosts){
         h("span",{class:"pf", style:"--c:var(--accent)"}, icon("analytics", 14)),
         h("div",{class:"item-b"}, h("div",{class:"t"}, `Add numbers to ${owe.length} post${owe.length === 1 ? "" : "s"}`), h("div",{class:"meta"},"Analytics → Sheet"))) : null)
       : h("div",{class:"empty"},"Nothing waiting on you. 🎉"),
-    open.length > 4 ? h("div",{class:"more"}, linkBtn(`See all ${open.length} tasks`, () => { S.reqFilter = "mine"; setView("requests"); })) : null);
+    open.length > 4 ? h("div",{class:"more"}, linkBtn(`See all ${open.length} tasks`, () => { S.reqFilter = "mine"; setView("requests"); })) : null,
+    connectRow());
+}
+// minutes after midnight from "1:30 PM" or "1:30–2:15 PM" (am/pm taken from the end when the start has none)
+function mins(t){
+  const m = String(t || "").match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i); if (!m) return null;
+  const ap = (m[3] || (String(t).match(/(am|pm)/i) || [])[1] || "").toLowerCase();
+  let hr = +m[1] % 12; if (ap === "pm") hr += 12; return hr * 60 + (+m[2] || 0);
+}
+// once someone connects Google: today's schedule in time order (hub and Google together), then the to-do list
+function dayCard(open, myPosts, owe, postRow){
+  const d = today(), rows = [];
+  for (const e of gEventsOn(d)) rows.push({at:e.allDay ? -1 : new Date(e.start).getHours() * 60 + new Date(e.start).getMinutes(), end:e.allDay ? 1440 : new Date(e.end).getHours() * 60 + new Date(e.end).getMinutes(),
+    el:h("a",{class:"item slim gc-it", href:e.link || "https://calendar.google.com", target:"_blank", rel:"noopener"},
+      h("span",{class:"gc-t"}, e.allDay ? "All day" : gTime(e.start)), h("i",{class:"gc-sq", style:`--c:${e.color || "#4285f4"}`}),
+      h("div",{class:"item-b"}, h("div",{class:"t"}, e.title), h("div",{class:"meta"}, `Google Calendar${e.cal ? " · " + e.cal : ""}`)))});
+  if (nextMeeting() === d){ const t = S.meetCfg?.time || "", a = mins(t), b = mins(t.split(/[–-]/)[1]);
+    rows.push({at:a ?? -1, end:b ?? a ?? 1440, el:h("button",{class:"item slim gc-it", type:"button", onclick:() => openMeeting(d)},
+      h("span",{class:"gc-t"}, a == null ? "Today" : t.split(/[–-]/)[0].trim()), h("span",{class:"pf", style:"--c:var(--muted)"}, icon("video", 14)),
+      h("div",{class:"item-b"}, h("div",{class:"t"},"Media team meeting"), h("div",{class:"meta"}, `Hub${b != null ? " · until " + t.split(/[–-]/)[1].trim() : ""}`)))}); }
+  for (const c of posts().filter(c => c.publishDate === d && !isDone(c))){ const a = mins(c.time);
+    rows.push({at:a ?? 1439, end:a ?? 1439, el:h("button",{class:"item slim gc-it", type:"button", onclick:() => openItem(c.id)},
+      h("span",{class:"gc-t"}, c.time || "Today"), h("span",{class:"pf", style:`--c:${BRANDS[c.brand].c}`}, icon(PLATFORMS[c.platform].icon, 14)),
+      h("div",{class:"item-b"}, h("div",{class:"t"}, `${c.title} goes up`), h("div",{class:"meta"}, `Hub · ${c.platforms.join(" + ")}`)))}); }
+  rows.sort((a, b) => a.at - b.at);
+  const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), list = [];
+  let drawn = false;
+  for (const r of rows){
+    if (!drawn && r.at > nm){ list.push(h("div",{class:"gc-now"}, h("span",{}, gTime(now.toISOString())), h("i"))); drawn = true; }
+    if (r.end < nm) r.el.classList.add("gc-past");
+    list.push(r.el);
+  }
+  if (rows.length && !drawn) list.push(h("div",{class:"gc-now"}, h("span",{}, gTime(now.toISOString())), h("i")));
+  const tasks = gTasks().slice(0, 4).map(t => h("a",{class:"item slim gc-task", href:t.link || "https://tasks.google.com", target:"_blank", rel:"noopener"},
+    h("span",{class:"pf"}, h("i",{class:"gc-ring"})),
+    h("div",{class:"item-b"}, h("div",{class:"t"}, t.title), h("div",{class:"meta"}, `${!t.due ? "" : (t.due === d ? "Today" : fmtShort(t.due)) + " · "}Google Tasks`))));
+  const hubs = [...myPosts.slice(0, 3).map(postRow), ...open.slice(0, 4).map(t => taskRow(t)),
+    owe.length ? h("button",{class:"item slim", type:"button", onclick:() => { fillNumbers(owe); setView("analytics"); }},
+      h("span",{class:"pf", style:"--c:var(--accent)"}, icon("analytics", 14)),
+      h("div",{class:"item-b"}, h("div",{class:"t"}, `Add numbers to ${owe.length} post${owe.length === 1 ? "" : "s"}`), h("div",{class:"meta"},"Analytics → Sheet"))) : null].filter(Boolean);
+  return card("My day", linkBtn("Add a task", () => openTask(null)),
+    staleRow(),
+    h("div",{class:"gc-sec"}, `Today · ${parse(d).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}`),
+    rows.length ? h("div",{class:"list"}, ...list) : h("div",{class:"empty"},"Nothing on your calendar today."),
+    h("div",{class:"gc-sec"},"To do"),
+    hubs.length || tasks.length ? h("div",{class:"list"}, ...hubs, ...tasks) : h("div",{class:"empty"},"Nothing waiting on you. 🎉"));
 }
 // everything that went up lately, newest first, so everyone knows
 function justUpCard(){
@@ -104,6 +151,7 @@ function chanRow(chans){
 }
 function viewHome(){
   const me = S.team.find(t => t.id === S.meId);
+  initGcal();
   if (!me) return [h("div",{class:"hello"}, h("h1",{},"Welcome!"), h("p",{},"Your account isn't linked to a team card yet. Ask an admin to add your email on the Access page."))];
   const open = S.tasks.filter(isMyTask).filter(t => !t.done).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
   const myPosts = posts().filter(c => ownersFor(c).includes(me.id) && !isDone(c) && c.publishDate && daysUntil(c.publishDate) >= 0 && daysUntil(c.publishDate) <= 7)
@@ -115,7 +163,9 @@ function viewHome(){
     h("div",{class:"hello"}, h("h1",{}, `Hi ${me.name.split(/\s+/)[0]}`), h("p",{}, bits.join(" · ") + ".")),
     meetingBar(),
     h("div",{class:"hm-top"}, winnerCard(), todoCard(me, open, myPosts)),
-    section("This week", "What goes live Monday to Sunday", linkBtn("Calendar", () => setView("calendar")),
+    section("This week", "What goes live Monday to Sunday", h("div",{class:"row tight"},
+        gConnected() ? h("label",{class:"gc-tog"}, (() => { const x = h("input",{type:"checkbox", role:"switch"}); x.checked = S.gcalWeek !== false; x.onchange = () => { S.gcalWeek = x.checked; renderMain(); }; return x; })(), "My Google Calendar") : null,
+        linkBtn("Calendar", () => setView("calendar"))),
       h("div",{class:"card week-card"}, weekAgenda(posts(), 0))),
     h("div",{class:"hm-bottom"}, justUpCard(), numbersCard(chans))
   ];

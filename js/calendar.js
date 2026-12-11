@@ -1,5 +1,6 @@
 // Content calendar, three views that share one period and open the same post window (js/post.js):
 // Month to skim (posts, team meetings, events), Week / List to work on a week, Instagram Grid to see the feed.
+import { gShowWeek, gEventsOn, gTime } from "./gcal.js";
 import { S, h, icon, isAdmin, registerView, renderMain, setView, ymd, parse, today, addDays, daysUntil, fmt, fmtShort, monthName, firstOfMonth,
   BRANDS, PLATFORMS, statusLabel, normItem, posts, isDone, isLate, ownersFor, OWNER_RULES, statusPill, datePill, whereText, platformIcons,
   allEvents, meetingsBetween, nameOf, firstName, teamById, toast, dbErr, openDrawer, closeDrawer, field, input, select, db,
@@ -123,12 +124,14 @@ export function weekAgenda(list, off){
       h("div",{class:"wa-items"},
         meet.has(d) ? h("button",{class:"wa-ev meet", type:"button", onclick:() => openMeeting(d)}, icon("video", 13), h("span",{}, "Media team meeting", S.meetCfg?.time ? h("small",{}, S.meetCfg.time) : null)) : null,
         ...dayEvs.map(e => h("div",{class:"wa-ev", style:`--c:${(BRANDS[e.brand] || {}).c || "var(--muted)"}`}, e.name)),
+        ...(gShowWeek() ? gEventsOn(d) : []).map(e => h("a",{class:"wa-ev gcal", href:e.link || "https://calendar.google.com", target:"_blank", rel:"noopener", style:`--c:${e.color || "#4285f4"}`, title:`${e.title} · Google Calendar`},
+          h("i",{"aria-hidden":"true"}), h("span",{}, h("small",{}, e.allDay ? "All day" : gTime(e.start)), e.title))),
         ...items.map(c => { const st = isLate(c) ? "Past date" : statusLabel(c.status);
           return h("button",{class:`wa-post st-${c.status}` + (c.platform === "Newsletter" ? " nl" : "") + (isLate(c) ? " late" : ""), type:"button", style:`--c:${BRANDS[c.brand].c}`,
             title:`${c.title} · ${whereText(c)} · ${st}`, onclick:() => openItem(c.id)},
             h("span",{class:"wa-top"}, ...platformIcons(c, 13), h("i",{class:"wa-dot", "aria-hidden":"true"}), h("span",{class:"sr"}, st)),
             h("span",{class:"wa-t"}, c.title)); }),
-        !items.length && !meet.has(d) && !dayEvs.length ? h("div",{class:"wa-empty"},"Nothing planned") : null));
+        !items.length && !meet.has(d) && !dayEvs.length && !(gShowWeek() && gEventsOn(d).length) ? h("div",{class:"wa-empty"},"Nothing planned") : null));
   }));
 }
 /* ---------- plan a month ---------- */

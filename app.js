@@ -18,6 +18,7 @@ import { openTask } from "./js/requests.js";
 import { openProfile } from "./js/team.js";
 import { openVillage } from "./js/village.js";
 import { openStatus, setAway } from "./js/status.js";
+import { openGcalSettings, gConnected } from "./js/gcal.js";
 import { updateThreads, renderChatButton, renderChatPanel, openChat, threadTitle, seenKey } from "./js/chat.js";
 import { needsNumbers, openPerf, funnelCfg } from "./js/funnel.js";
 import { setupDesktop, alertNew, canAlert, alertsOn, turnOnAlerts, testAlert, canInstall, installApp } from "./js/desktop.js";
@@ -113,6 +114,7 @@ function openMeMenu(){
     me ? h("div",{class:"mm-sec mm-top"}, item(me.away ? "Set yourself as active" : "Set yourself as away", () => setAway(!me.away))) : null,
     h("div",{class:"mm-sec"},
       item("Profile", () => openProfile(false)),
+      item("Google Calendar", openGcalSettings, h("span",{class:"mm-r"}, gConnected() ? "On" : "Connect")),
       canAlert() ? item("Desktop alerts", () => alertsOn() ? testAlert() : turnOnAlerts().then(() => renderHeader()), h("span",{class:"mm-r"}, alertsOn() ? "On · test" : "Off")) : null),
     canInstall() || isAdmin() ? h("div",{class:"mm-sec"},
       canInstall() ? item("Install desktop app", installApp) : null,
