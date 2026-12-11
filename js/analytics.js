@@ -86,7 +86,7 @@ function viewAnalytics(){
   if (tab === "linkedin"){ S.fnPlat = "LinkedIn";
     return [head, nav, soon("linkedin","LinkedIn analytics are coming soon","We're deciding how to bring LinkedIn's numbers in. Until then you can still type them in below, or in a post's Numbers tab."),
       h("div",{class:"ax-head"}, h("h3",{},"LinkedIn sheet"), filterBar(funnelRows(), true)), ...viewSheet()]; }
-  if (tab === "newsletter") return [head, nav, soon("newsletter","Newsletter analytics are coming soon","Mailchimp numbers will show here later. Picking winners for the next issue works already, below."), ...viewNewsletterPicks()];
+  if (tab === "newsletter") return [head, nav, soon("newsletter","Newsletter numbers are typed in for now","After each send, open the campaign in Mailchimp (Campaigns › the issue › View report) and copy its numbers into Newsletter numbers at the bottom. They fill in by themselves once Mailchimp is connected."), ...viewNewsletterPicks()];
   // Instagram
   S.fnPlat = "Instagram";
   const sub = igSub(), {rows, scored} = filtered();
