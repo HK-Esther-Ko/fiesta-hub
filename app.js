@@ -332,7 +332,7 @@ function start(){
     linkMe(); renderHeader(); renderMain();
   }, onErr);
   live("team", "team", () => { linkMe(); maybeWelcome(); syncOwners(); });
-  live("content", "content", () => { syncOwners(); setTimeout(refreshOpenCard); }); live("sops", "sops", renderNav); live("events", "events"); live("series", "series"); live("tasks", "tasks"); live("kpis", "kpis"); live("chats", "chats");
+  live("content", "content", () => { syncOwners(); setTimeout(refreshOpenCard); }); live("sops", "sops", renderNav); live("events", "events"); live("series", "series"); live("tasks", "tasks"); live("kpis", "kpis"); live("newsletters", "newsletters"); live("chats", "chats");
   db.collection("messages").orderBy("createdAt", "desc").limit(500).onSnapshot(s => {
     S.messages = s.docs.map(d => ({id:d.id, ...d.data()})).reverse(); renderHeader(); updateThreads(); renderChatPanel();
   }, onErr);

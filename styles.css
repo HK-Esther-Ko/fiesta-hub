@@ -1671,3 +1671,15 @@ button.mm-pres:hover{background:var(--hover, #f1f2f4)} button.mm-pres::after{con
 .gc-sec{display:flex; justify-content:space-between; align-items:center}
 button.gc-stale{all:unset; cursor:pointer; font-size:11.5px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--muted); opacity:.8; margin:0; padding:0; background:none}
 button.gc-stale:hover{opacity:1; color:var(--ink)}
+/* Analytics · Newsletter */
+.nl-strip{display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; margin:16px 0}
+.nl-last-h{display:flex; align-items:center; gap:8px} .nl-last-h i{width:10px; height:10px; border-radius:3px} .nl-last-h .ax-sub{margin-left:auto}
+.nl-subj{margin:8px 0 14px; font-size:14px; color:var(--muted); line-height:1.4}
+.nl-kpis{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px}
+.nl-kpis > div{display:flex; flex-direction:column; gap:2px} .nl-kpis b{font-size:26px; letter-spacing:-.02em}
+.nl-kpis small{font-size:12px} .nl-kpis small.up{color:#2f9e63} .nl-kpis small.down{color:#c0392b}
+.nl-ch-h{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap}
+.nl-legend{display:flex; gap:14px; font-size:12.5px; color:var(--muted)} .nl-legend span{display:inline-flex; align-items:center; gap:6px} .nl-legend i{width:10px; height:3px; border-radius:2px}
+.nl-pt{cursor:default} .nl-pt:hover circle:last-of-type{r:6}
+.nl-dot{display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:7px; vertical-align:1px}
+.nl-next{margin-top:28px}

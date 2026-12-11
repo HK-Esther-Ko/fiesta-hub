@@ -1,5 +1,6 @@
 // Analytics pages built on the funnel (js/funnel.js): the Overview (all channels, light) and Instagram's Wins tab
 // (win rate, winners and why each one won). Instagram's Sheet and Account tabs live in funnel.js / analytics.js.
+import { nlCardBody } from "./newsletter.js";
 import { S, h, icon, renderMain, parse, ymd, today, addDays, fmtShort, PLATFORMS, posts, firstThumb, chOf } from "./core.js";
 const BRAND = {Instagram:"#E1306C", LinkedIn:"#0A66C2", Newsletter:"#1b1d22"};
 import { openItem } from "./calendar.js";
@@ -118,7 +119,7 @@ export function viewOverview(){
         h("div",{class:"ax-sub"}, "post views, last 30 days"),
         h("div",{class:"ax-spark", "aria-hidden":"true"}, ...spark.map(v => h("i",{style:`height:${Math.max(6, v / sHi * 100)}%`}))),
         h("div",{class:"ax-chan-w"}, h("b",{}, `${wins.length} winner${wins.length === 1 ? "" : "s"}`), ` · win rate ${rate}%`)]),
-      card("LinkedIn"), card("Newsletter")),
+      card("LinkedIn"), card("Newsletter", nlCardBody())),
     h("div",{class:"ax-mid"},
       trendChart(ig),
       h("aside",{class:"ax-panel"}, h("h3",{},"Just published"),

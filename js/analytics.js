@@ -1,6 +1,7 @@
 // Analytics: Overview, Instagram (Wins, the Sheet, the monthly account totals), LinkedIn and Newsletter (coming soon).
 import { S, db, h, icon, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
 import { viewSheet, viewNewsletterPicks, filterBar, funnelRows, filtered } from "./funnel.js";
+import { viewNewsletter } from "./newsletter.js";
 import { viewOverview, viewWins } from "./insights.js";
 
 export const METRICS = [
@@ -64,7 +65,7 @@ export function lineChart(rows, key, size){
 
 // tabs: Overview (every channel, light), Instagram (Wins · Sheet · Account), LinkedIn and Newsletter (coming soon)
 const AN_TABS = [["overview","Overview"],["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]];
-const SOON = new Set(["linkedin","newsletter"]);
+const SOON = new Set(["linkedin"]);
 const BRAND = {instagram:["#E1306C","instagram"], linkedin:["#0A66C2","linkedin"], newsletter:["#1b1d22","newsletter"]};
 // older links and buttons still say dashboard / sheet / picks / monthly
 const LEGACY = {dashboard:["overview"], funnel:["overview"], sheet:["instagram","sheet"], picks:["newsletter"], monthly:["instagram","account"]};
@@ -86,7 +87,7 @@ function viewAnalytics(){
   if (tab === "linkedin"){ S.fnPlat = "LinkedIn";
     return [head, nav, soon("linkedin","LinkedIn analytics are coming soon","We're deciding how to bring LinkedIn's numbers in. Until then you can still type them in below, or in a post's Numbers tab."),
       h("div",{class:"ax-head"}, h("h3",{},"LinkedIn sheet"), filterBar(funnelRows(), true)), ...viewSheet()]; }
-  if (tab === "newsletter") return [head, nav, soon("newsletter","Newsletter numbers are typed in for now","After each send, open the campaign in Mailchimp (Campaigns › the issue › View report) and copy its numbers into Newsletter numbers at the bottom. They fill in by themselves once Mailchimp is connected."), ...viewNewsletterPicks()];
+  if (tab === "newsletter") return [head, nav, ...viewNewsletter(), h("div",{class:"ax-sec-h nl-next"}, h("h3",{},"Plan the next issue")), ...viewNewsletterPicks()];
   // Instagram
   S.fnPlat = "Instagram";
   const sub = igSub(), {rows, scored} = filtered();
