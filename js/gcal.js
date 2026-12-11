@@ -104,8 +104,8 @@ export function connectRow(){
   return row;
 }
 // after an hour Google wants a fresh yes: one quiet line, one click
-export const staleRow = () => S.gcal?.stale ? h("div",{class:"gc-stale"}, h("span",{}, `Google Calendar as of ${S.gcal.at ? gTime(S.gcal.at) : "earlier"}`),
-  h("button",{class:"link", type:"button", onclick:connectGoogle},"Refresh")) : null;
+export const staleRow = () => S.gcal?.stale ? h("button",{class:"gc-stale", type:"button", title:"Google asks again every hour. Click to update.", onclick:connectGoogle},
+  `↻ ${S.gcal.at ? gTime(S.gcal.at) : "Update"}`) : null;
 
 // profile menu → Google Calendar: which calendars show, tasks on or off, disconnect
 export function openGcalSettings(){

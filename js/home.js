@@ -110,8 +110,7 @@ function dayCard(open, myPosts, owe, postRow){
       h("span",{class:"pf", style:"--c:var(--accent)"}, icon("analytics", 14)),
       h("div",{class:"item-b"}, h("div",{class:"t"}, `Add numbers to ${owe.length} post${owe.length === 1 ? "" : "s"}`), h("div",{class:"meta"},"Analytics → Sheet"))) : null].filter(Boolean);
   return card("My day", linkBtn("Add a task", () => openTask(null)),
-    staleRow(),
-    h("div",{class:"gc-sec"}, `Today · ${parse(d).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}`),
+    h("div",{class:"gc-sec"}, h("span",{}, `Today · ${parse(d).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}`), staleRow()),
     rows.length ? h("div",{class:"list"}, ...list) : h("div",{class:"empty"},"Nothing on your calendar today."),
     h("div",{class:"gc-sec"},"To do"),
     hubs.length || tasks.length ? h("div",{class:"list"}, ...hubs, ...tasks) : h("div",{class:"empty"},"Nothing waiting on you. 🎉"));
