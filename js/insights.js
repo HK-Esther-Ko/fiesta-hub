@@ -42,7 +42,7 @@ function weekly(rows, k, weeksBack){
   });
 }
 function trendChart(rows){
-  const box = h("section",{class:"ax-panel ax-trend"});
+  const box = h("section",{class:"ax-panel ax-trend"}), title = h("div",{class:"ax-ptitle"}, h("span",{class:"ax-ico", style:`background:${BRAND.Instagram}`}, icon("instagram", 12)), h("h3",{},"Instagram posts, week by week"));
   const draw = () => {
     const k = S.axMeasure || "views", label = MEASURES.find(m => m[0] === k)[1];
     const fill = a => { let last = null; return a.map(v => v == null ? last : (last = v)); };   // followers: carry the last known count
@@ -53,7 +53,7 @@ function trendChart(rows){
     const tabs = h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...MEASURES.map(([m, l]) =>
       h("button",{type:"button", "aria-pressed":String(m === k), onclick:() => { S.axMeasure = m; draw(); }}, l)),
       h("div",{class:"ax-legend"}, h("span",{}, h("i"), "Last 12 weeks"), h("span",{}, h("i",{class:"prev"}), "12 weeks before")));
-    if (nums.length < 2 || !Math.max(...nums)){ box.replaceChildren(tabs, h("div",{class:"empty"},"Shows once a few posts have numbers.")); return; }
+    if (nums.length < 2 || !Math.max(...nums)){ box.replaceChildren(title, tabs, h("div",{class:"empty"},"Shows once a few posts have numbers.")); return; }
     const W = 720, H = 220, L = 46, R = 10, T = 10, B = 24;
     let lo = k === "followers" ? Math.min(...nums) : 0, hi = Math.max(...nums);
     const step = [1,2,5,10,20,50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000].find(s => (hi - lo) / s <= 4) || 100000;
@@ -83,7 +83,7 @@ function trendChart(rows){
       tip.hidden = false; tip.style.left = `${x(i) / W * 100}%`; tip.style.top = `${y(cur[i]) / H * 100}%`;
     });
     wrap.querySelector(".ax-hit").addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
-    box.replaceChildren(tabs, wrap);
+    box.replaceChildren(title, tabs, wrap);
   };
   draw(); return box;
 }
@@ -107,8 +107,8 @@ export function viewOverview(){
     .sort((a, b) => b.publishDate.localeCompare(a.publishDate)).slice(0, 6);
   return [
     h("section",{class:"ax-hero"},
-      h("span",{class:"ax-k"}, "Instagram · last 30 days"),
-      h("h1",{}, wins.length ? `${wins.length} winner${wins.length === 1 ? "" : "s"} this month.` : "No winners yet this month.", top ? ` ${top[1].k} wins most often.` : ""),
+      h("span",{class:"ax-k"}, h("span",{class:"ax-ico", style:`background:#fff; color:${BRAND.Instagram}`}, icon("instagram", 12)), "Instagram · last 30 days"),
+      h("h1",{}, wins.length ? `${wins.length} Instagram winner${wins.length === 1 ? "" : "s"} this month.` : "No Instagram winners yet this month.", top ? ` ${top[1].k} wins most often.` : ""),
       h("p",{}, scoredNow.length ? `${rate}% of posts won · ${ratePrev}% the month before` : "Numbers show up here a week after posts go up.")),
     mine.length ? h("button",{class:"db-todo", type:"button", onclick:() => { fillNumbers(mine); renderMain(); }},
       h("b",{}, `You have ${mine.length} post${mine.length === 1 ? "" : "s"} to add numbers to`), h("span",{}, mine.slice(0, 3).map(d => d.c.title.slice(0, 32)).join(" · ")), h("span",{class:"db-go"},"Open the sheet →")) : null,
@@ -126,8 +126,8 @@ export function viewOverview(){
           h("span",{class:"ax-th"}, (() => { const s = c.igThumb || firstThumb(c); return s ? h("img",{src:s, alt:"", loading:"lazy", referrerpolicy:"no-referrer"}) : icon(PLATFORMS[c.platforms[0]]?.icon || "calendar", 14); })()),
           h("span",{}, h("b",{}, c.title), h("small",{}, `${c.platforms.join(" · ")} · ${fmtShort(c.publishDate)}`))))))
           : h("div",{class:"empty"},"Nothing went up in the last while."))),
-    h("div",{class:"ax-sec-h"}, h("h3",{},"Best this month"), h("span",{class:"ax-sub"},"Instagram winners · click one to see why it won")),
-    wins.length ? h("div",{class:"ax-best"}, ...wins.slice(0, 3).map((r, i) => tile(r, i, false, () => goAn("instagram", "wins", r.c.id))))
+    h("div",{class:"ax-sec-h"}, h("span",{class:"ax-ico", style:`background:${BRAND.Instagram}`}, icon("instagram", 12)), h("h3",{},"Best on Instagram this month"), h("span",{class:"ax-sub"},"click one to see why it won")),
+    wins.length ? h("div",{class:"ax-best"}, ...wins.slice(0, 5).map((r, i) => tile(r, i, false, () => goAn("instagram", "wins", r.c.id))))
       : h("div",{class:"ax-panel empty"},"No winners in the last 30 days yet.")
   ];
 }
@@ -155,7 +155,8 @@ export function viewWins(){
           : h("div",{class:"empty"},"Tag posts in the Sheet (pillar, hook, call to action); patterns show after about six posts."))),
     // winners on the left, the picked one's story on the right: everything on one screen
     wins.length ? h("div",{class:"ax-wrow"},
-      h("div",{class:"ax-gal"}, ...wins.map((r, i) => tile(r, i, r === pick, () => { S.igPick = r.c.id; renderMain(); }))),
+      h("div",{}, h("div",{class:"ax-sec-h", style:"margin-top:4px"}, h("h3",{},"Winners"), h("span",{class:"ax-sub"}, `${wins.length} · highest score first · click one to see why it won`)),
+      h("div",{class:"ax-gal"}, ...wins.map((r, i) => tile(r, i, r === pick, () => { S.igPick = r.c.id; renderMain(); })))),
       pick ? why(pick, all) : null)
       : h("div",{class:"ax-panel empty"},"No winners in this period yet. Tick a post in the Sheet to count it.")
   ];

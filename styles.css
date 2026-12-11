@@ -1608,3 +1608,15 @@ html{overflow-x:hidden}
 .st-sel, .st-date{font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface)}
 .st-foot{display:flex; align-items:center; gap:10px; margin-top:22px; margin-bottom:22px} .st-gap{flex:1}
 .st-clear .st-k{white-space:nowrap} .st-sel{flex:0 1 auto}
+/* feedback: full titles (no cut-off text), Instagram's own 4:5 picture shape (no cropping), no scroll box inside the page */
+.ax-t{display:block; -webkit-line-clamp:unset; overflow:visible}
+.ax-img, .ax-best .ax-img, .ax-wrow .ax-img{aspect-ratio:4/5}
+.ax-best{grid-template-columns:repeat(5, minmax(0,1fr))}
+.ax-wrow .ax-gal{max-height:none; overflow:visible; padding:4px}
+.ax-wrow .ax-why{position:sticky; top:16px; margin-top:38px}
+.ax-k{display:inline-flex; align-items:center; gap:8px}
+.ax-ptitle{display:flex; align-items:center; gap:8px; margin-bottom:12px} .ax-ptitle h3{margin:0; font-size:15px}
+.ax-sec-h .ax-ico{align-self:center}
+.ax-mid{align-items:start}
+.ax-ph span{-webkit-line-clamp:unset; display:block}
+@media (max-width:980px){ .ax-best{grid-template-columns:repeat(2, minmax(0,1fr))} .ax-wrow .ax-why{position:static; margin-top:0} }
