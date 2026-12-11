@@ -6,7 +6,7 @@ export const HUB_URL = location.origin + location.pathname;
 
 /* ---------- state ---------- */
 export const S = {
-  team:[], content:[], messages:[], chats:[], sops:[], links:{}, events:[], series:[], tasks:[], kpis:[], newsletters:[], allowed:[],
+  team:[], content:[], messages:[], chats:[], sops:[], links:{}, events:[], series:[], tasks:[], kpis:[], newsletters:[], linkedin:[], allowed:[],
   meetCfg:null, access:null, myEmail:"", myAllowed:null, googleName:"", meId:"",
   view: tabLoad("hub.view") || "home", month: firstOfMonth(new Date()), dbState:"loading",
   brandOff:new Set(), platformOff:new Set(), teamTab: load("hub.teamTab") || "chart", chartId: "fiesta",

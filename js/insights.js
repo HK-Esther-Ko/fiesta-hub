@@ -1,6 +1,7 @@
 // Analytics pages built on the funnel (js/funnel.js): the Overview (all channels, light) and Instagram's Wins tab
 // (win rate, winners and why each one won). Instagram's Sheet and Account tabs live in funnel.js / analytics.js.
 import { nlCardBody } from "./newsletter.js";
+import { liCardBody } from "./linkedin.js";
 import { S, h, icon, renderMain, parse, ymd, today, addDays, fmtShort, PLATFORMS, posts, firstThumb, chOf } from "./core.js";
 const BRAND = {Instagram:"#E1306C", LinkedIn:"#0A66C2", Newsletter:"#1b1d22"};
 import { openItem } from "./calendar.js";
@@ -100,7 +101,7 @@ export function viewOverview(){
   const dv = viewsPrev ? Math.round((views - viewsPrev) / viewsPrev * 100) : null;
   const spark = weekly(ig, "views", 0).slice(-8), sHi = Math.max(1, ...spark);
   const mine = needsNumbers(true);
-  const card = (p, body) => h("button",{class:"ax-chan" + (body ? "" : " off"), type:"button", disabled:!body, onclick:body ? () => goAn(p.toLowerCase(), p === "Instagram" ? "wins" : null) : null},
+  const card = (p, body) => h("button",{class:`ax-chan ch-${p.toLowerCase()}` + (body ? "" : " off"), type:"button", disabled:!body, onclick:body ? () => goAn(p.toLowerCase(), p === "Instagram" ? "wins" : null) : null},
     h("div",{class:"ax-chan-h"}, h("span",{class:"ax-ico", style:`background:${BRAND[p]}`}, icon(PLATFORMS[p].icon, 12)), p,
       body ? h("span",{class:"ax-more"},"Details") : h("span",{class:"ax-soon"},"Coming soon")),
     body || h("p",{class:"ax-soon-p"}, `Numbers for ${p} come later. Its posts still show on the calendar and under Just published.`));
@@ -119,7 +120,7 @@ export function viewOverview(){
         h("div",{class:"ax-sub"}, "post views, last 30 days"),
         h("div",{class:"ax-spark", "aria-hidden":"true"}, ...spark.map(v => h("i",{style:`height:${Math.max(6, v / sHi * 100)}%`}))),
         h("div",{class:"ax-chan-w"}, h("b",{}, `${wins.length} winner${wins.length === 1 ? "" : "s"}`), ` · win rate ${rate}%`)]),
-      card("LinkedIn"), card("Newsletter", nlCardBody())),
+      card("LinkedIn", liCardBody()), card("Newsletter", nlCardBody())),
     h("div",{class:"ax-mid"},
       trendChart(ig),
       h("aside",{class:"ax-panel"}, h("h3",{},"Just published"),

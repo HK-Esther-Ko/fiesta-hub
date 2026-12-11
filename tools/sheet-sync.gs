@@ -2,7 +2,7 @@
 //
 // Runs inside the tracker (Extensions → Apps Script) and adds the "Fiesta Hub" menu its Start here tab describes:
 //   • Preview the sync  lists what would change on a "Sync preview" tab, without touching anything else
-//   • Sync now          copies the hub into Content Log, Newsletter and Instagram Monthly
+//   • Sync now          copies the hub into Content Log, Newsletter, Instagram Monthly, LinkedIn Posts and LinkedIn Monthly
 //   • Sync every 5 minutes / Stop syncing
 // The team edits everything on the hub (Analytics → Sheet / Newsletter / Monthly); this sheet is its copy. For a
 // column the hub keeps, the hub's value wins. The sync still never deletes a row, never writes a blank over a filled
@@ -47,7 +47,7 @@ function autoHubSync(){
   const props = PropertiesService.getScriptProperties(), last = props.getProperty("HUB_LAST_SYNC") || "";
   const started = new Date().toISOString();
   const edited = props.getProperty("SHEET_WINNER_EDITED") === "1";
-  const changed = edited || !last || hubChangedSince("content", last) || hubChangedSince("kpis", last) || hubChangedSince("newsletters", last);
+  const changed = edited || !last || hubChangedSince("content", last) || hubChangedSince("kpis", last) || hubChangedSince("newsletters", last) || hubChangedSince("linkedin", last);
   if (changed){ props.deleteProperty("SHEET_WINNER_EDITED"); runHubSync(true); }
   props.setProperty("HUB_LAST_SYNC", started);
 }
@@ -70,10 +70,11 @@ function runHubSync(apply){
     const added = syncContentLog(ss, tz, team, content, apply, changes, winners) + syncNewsletter(ss, tz, content, hubList("newsletters"), apply, changes);
     if (apply) winners.forEach(w => hubPatch(`content/${w.id}`, {[`perfWinner.${w.p}`]:true, updatedAt:new Date().toISOString()}));
     syncMonthly(ss, tz, apply, changes);
+    const li = syncLinkedIn(ss, tz, hubList("linkedin"), apply, changes);
     const cells = changes.filter(c => c.kind === "cell").length;
     if (!apply) writePreview(ss, changes);
     const back = winners.length ? ` ${winners.length} winner${winners.length === 1 ? "" : "s"} ticked here ${apply ? "sent" : "to send"} to the hub.` : "";
-    return {summary:`${added} new row${added === 1 ? "" : "s"}, ${cells} cell${cells === 1 ? "" : "s"} ${apply ? "updated" : "to update"}.${back}`};
+    return {summary:`${added + li} new row${added + li === 1 ? "" : "s"}, ${cells} cell${cells === 1 ? "" : "s"} ${apply ? "updated" : "to update"}.${back}`};
   } finally { lock.releaseLock(); }
 }
 
@@ -246,6 +247,50 @@ function syncMonthly(ss, tz, apply, changes){
     }
     if (apply && isNew) sh.getRange(r + 1, 1).setValue(values[r][0]);
   }
+}
+
+/* ---------- LinkedIn (the hub's copy of LinkedIn's content export) ---------- */
+// two tabs the sync makes itself if they're missing. Rows are matched by post link / month, so sorting the tab or adding
+// your own columns to the right (after M / H) is safe; only the hub's columns are written, never over a formula.
+const LI_POST_HEAD = ["Posted", "Post", "Posted by", "Link", "Type", "Impressions", "Views", "Clicks", "Click rate", "Likes", "Comments", "Reposts", "Engagement rate"];
+const LI_MONTH_HEAD = ["Month", "Impressions", "Clicks", "Reactions", "Comments", "Reposts", "Engagement rate", "Posts"];
+function syncLinkedIn(ss, tz, docs, apply, changes){
+  if (!docs.length) return 0;
+  const posts = docs.filter(d => d.kind === "post").sort((a, b) => a.date.localeCompare(b.date));
+  const months = docs.filter(d => d.kind === "month").sort((a, b) => a.month.localeCompare(b.month));
+  const postRows = posts.map(p => [hubDate(p.date), p.title || "", p.postedBy || "", p.link || "", p.contentType || "Post", p.impressions, p.views, p.clicks,
+    p.ctr == null ? "" : p.ctr, p.likes, p.comments, p.reposts, p.er == null ? "" : p.er]);
+  const monthRows = months.map(m => { const t = {imp:0, clicks:0, react:0, comm:0, repost:0};
+    Object.values(m.days || {}).forEach(d => { for (const k in t) t[k] += d[k] || 0; });
+    return [m.month, t.imp, t.clicks, t.react, t.comm, t.repost, t.imp ? (t.clicks + t.react + t.comm + t.repost) / t.imp : "", posts.filter(p => p.date.slice(0, 7) === m.month).length]; });
+  return liTab(ss, tz, "LinkedIn Posts", LI_POST_HEAD, postRows, 3, [8, 12], apply, changes) + liTab(ss, tz, "LinkedIn Monthly", LI_MONTH_HEAD, monthRows, 0, [6], apply, changes);
+}
+function liTab(ss, tz, name, head, rows, keyCol, pctCols, apply, changes){
+  let sh = ss.getSheetByName(name), added = 0;
+  if (!sh){
+    changes.push({kind:"row", row:1, what:`${name} · new tab`});
+    if (!apply) return rows.length;
+    sh = ss.insertSheet(name); sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold"); sh.setFrozenRows(1);
+    pctCols.forEach(c => sh.getRange(2, c + 1, 2000, 1).setNumberFormat("0.0%"));
+    if (name === "LinkedIn Posts"){ sh.getRange(2, 1, 2000, 1).setNumberFormat("yyyy-mm-dd"); sh.setColumnWidth(2, 360); }
+  }
+  const n = Math.max(sh.getLastRow() - 1, 0), W = head.length;
+  const range = n ? sh.getRange(2, 1, n, W) : null, values = range ? range.getValues() : [], formulas = range ? range.getFormulas() : [];
+  const key = v => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd") : String(v);
+  const show = v => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd") : typeof v === "number" ? +v.toFixed(6) : v;
+  let dirty = false;
+  for (const row of rows){
+    let r = values.findIndex(v => key(v[keyCol]) === key(row[keyCol]));
+    if (r < 0){ values.push(row.slice()); formulas.push(row.map(() => "")); added++; dirty = true; changes.push({kind:"row", row:values.length + 1, what:`${name} · ${key(row[0])} · ${String(row[1]).slice(0, 60)}`}); continue; }
+    row.forEach((v, c) => {
+      if (v === "" || v == null || formulas[r][c]) return;
+      if (String(show(values[r][c])) === String(show(v))) return;
+      changes.push({kind:"cell", row:r + 2, column:`${name} · ${head[c]}`, from:show(values[r][c]), to:show(v)});
+      values[r][c] = v; dirty = true;
+    });
+  }
+  if (apply && dirty && values.length) sh.getRange(2, 1, values.length, W).setValues(values.map((v, r) => v.map((x, c) => formulas[r][c] || (x == null ? "" : x))));
+  return added;
 }
 
 /* ---------- preview tab ---------- */

@@ -120,7 +120,7 @@ export const removeAccess = email => deleteDoc(fsDoc(fs, "allowed", email.toLowe
 
 // a copy of everything the team made, in the same shape importData() reads back:
 // { "<collection>": { "<doc id>": {...fields} } }. Chats and DMs are left out (they're private).
-export const BACKUP_COLS = ["content", "events", "kpis", "newsletters", "tasks", "series", "sops", "team", "edits", "config"];
+export const BACKUP_COLS = ["content", "events", "kpis", "newsletters", "linkedin", "tasks", "series", "sops", "team", "edits", "config"];
 export async function backupAll(){
   const out = {};
   for (const col of BACKUP_COLS){

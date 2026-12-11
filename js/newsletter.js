@@ -178,7 +178,7 @@ export function viewNewsletter(subnav){
         h("tbody",{}, ...list.slice().reverse().map(r => h("tr",{}, h("td",{}, day(r.date)), h("td",{}, h("span",{class:"nl-dot", style:`background:${NL_BRANDS[r.brand]}`}), r.brand), h("td",{}, subjLink(r)),
           h("td",{class:"mono"}, num(r.delivered)), h("td",{class:"mono"}, pct(r.openRate)), h("td",{class:"mono"}, pct(r.clickRate)), h("td",{class:"mono"}, num(r.clicks)), h("td",{class:"mono"}, num(r.unsubs)))))))),
     // what Mailchimp's file doesn't have: sponsor, lead feature clicks, top link, replies (typed per calendar issue)
-    h("details",{class:"ax-fold"}, h("summary",{}, "Typed in by hand: sponsor, lead feature clicks, top link"), newsletterNumbers()),
+    h("details",{class:"ax-fold"}, h("summary",{}, "Typed by hand: sponsor, lead feature clicks, top link, replies"), newsletterNumbers()),
   ];
 }
 // the Overview card: the latest FIESTA Focus

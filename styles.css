@@ -1702,3 +1702,16 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 .nl-sl a:hover{text-decoration:underline}
 .nl-addlink{border:0; background:none; padding:0 0 0 8px; font:inherit; font-size:12px; color:var(--muted); cursor:pointer}
 .nl-addlink:hover{color:var(--ink); text-decoration:underline}
+/* LinkedIn tab */
+.li-top{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; margin-top:14px}
+.li-post{border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:8px}
+.li-post-h{display:flex; justify-content:space-between; align-items:baseline; gap:8px}
+.li-txt{margin:0; font-size:14px; line-height:1.45}
+.li-txt a, .li-cell a{color:inherit; text-decoration:none}
+.li-txt a:hover, .li-cell a:hover{text-decoration:underline}
+.li-kpis{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; color:var(--muted); margin-top:auto}
+.li-kpis b{color:var(--ink)}
+.li-cell{min-width:280px}
+@media (max-width:900px){ .li-top{grid-template-columns:1fr} }
+.ch-linkedin .ax-spark i{background:#c3d9ef} .ch-linkedin .ax-spark i:last-child{background:#0A66C2}
+.ch-newsletter .ax-spark i{background:#d5d7dc} .ch-newsletter .ax-spark i:last-child{background:#1b1d22}

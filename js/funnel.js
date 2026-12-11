@@ -4,7 +4,7 @@
 //   score  = (likes + 2 × comments + 3 × shares + 3 × saves) ÷ followers on the day it was recorded
 //   winner = score ≥ 1.5 × the median score of that platform's posts from the 30 days up to it (or marked by hand)
 // Weights, the bar, the window and the tag lists live in config/funnel and are edited on the page (admins).
-import { S, db, h, icon, isAdmin, realAdmin, renderMain, setHoldRender, releaseRender, parse, ymd, today, addDays, daysUntil, fmtShort, safeUrl, BRANDS, PLATFORMS,
+import { S, db, h, icon, nlIssueOf, isAdmin, realAdmin, renderMain, setHoldRender, releaseRender, parse, ymd, today, addDays, daysUntil, fmtShort, safeUrl, BRANDS, PLATFORMS,
   posts, ownersFor, normItem, nameOf, relTime, toast, dbErr, openDrawer, closeDrawer, field, input, select, textarea, firstThumb } from "./core.js";
 import { openItem } from "./calendar.js";
 
@@ -458,9 +458,10 @@ export function viewNewsletterPicks(){
 export const NL_FIELDS = [["subject","Subject line","t"],["sponsor","Sponsor","t"],["recipients","Recipients"],["hardBounces","Hard bounces"],["softBounces","Soft bounces"],
   ["opens","Unique opens"],["clicks","Unique clicks"],["leadClicks","Clicks on lead feature"],["topLink","Top link","t"],["unsubscribes","Unsubscribes"],
   ["spam","Spam complaints"],["forwards","Forwards"],["replies","Replies"],["newSubs","New subscribers"],["notes","Notes","t"]];
+// Mailchimp's file already brings subject, recipients, bounces, opens, clicks, unsubscribes and spam; only these are typed
+const HAND_FIELDS = NL_FIELDS.filter(([k]) => ["sponsor","leadClicks","topLink","replies","newSubs","notes"].includes(k));
 export function newsletterNumbers(){
   const list = issues().filter(c => c.publishDate <= ymd(addDays(parse(today()), 14))).reverse();
-  const rate = (a, b) => a != null && b ? `${(a / b * 100).toFixed(1)}%` : "—";
   const cell = (c, k, l, text) => {
     const v = c.nl?.[k];
     if (!S.access) return h("td",{class:text ? null : "num"}, v == null || v === "" ? "—" : text ? v : v.toLocaleString("en-US"));
@@ -478,14 +479,14 @@ export function newsletterNumbers(){
     if (last){ td.title = last; td.classList.add("edited"); }
     return td;
   };
-  const delivered = c => c.nl?.recipients == null ? null : c.nl.recipients - (c.nl.hardBounces || 0) - (c.nl.softBounces || 0);
   const box = h("section",{class:"card sheet"},
-    h("div",{class:"card-h"}, h("h3",{},"Newsletter numbers"), h("span",{class:"small muted"},"From Mailchimp after each send · the Google Sheet's Newsletter tab copies this")),
+    h("div",{class:"card-h"}, h("h3",{},"What Mailchimp's file doesn't have"), h("span",{class:"small muted"},"Optional · type what you know; the rest comes from Mailchimp. The Google Sheet's Newsletter tab copies this")),
     list.length ? h("div",{class:"sh-scroll"}, h("table",{class:"sh-tbl wide"},
-      h("thead",{}, h("tr",{}, h("th",{},"Issue"), h("th",{},"Lead feature"), ...NL_FIELDS.map(([k, l, t]) => h("th",{class:t ? null : "num"}, l)), h("th",{class:"num"},"Open rate"), h("th",{class:"num"},"Click rate"))),
-      h("tbody",{}, ...list.map(c => { const lead = S.content.find(x => x.id === (c.features || [])[0]?.postId);
-        return h("tr",{class:"sh-row"}, h("td",{class:"sh-date"}, fmtShort(c.publishDate)), h("td",{class:"sh-post"}, lead ? h("button",{class:"sh-title", type:"button", onclick:() => openPerf(lead.id)}, h("span",{}, lead.title)) : h("span",{class:"muted"}, c.id === nextIssue()?.id ? "Pick a winner above" : "—")),
-          ...NL_FIELDS.map(([k, l, t]) => cell(c, k, l, !!t)), h("td",{class:"num"}, rate(c.nl?.opens, delivered(c))), h("td",{class:"num"}, rate(c.nl?.clicks, delivered(c)))); }))))
+      h("thead",{}, h("tr",{}, h("th",{},"Issue"), h("th",{},"Subject (Mailchimp)"), h("th",{},"Lead feature"), ...HAND_FIELDS.map(([k, l, t]) => h("th",{class:t ? null : "num"}, l)))),
+      h("tbody",{}, ...list.map(c => { const lead = S.content.find(x => x.id === (c.features || [])[0]?.postId), m = nlIssueOf(c);
+        return h("tr",{class:"sh-row"}, h("td",{class:"sh-date"}, fmtShort(c.publishDate)), h("td",{class:"sh-post"}, m ? h("span",{}, m.subject) : h("span",{class:"muted"}, c.publishDate > today() ? "Not sent yet" : "Not in Mailchimp's file yet")),
+          h("td",{class:"sh-post"}, lead ? h("button",{class:"sh-title", type:"button", onclick:() => openPerf(lead.id)}, h("span",{}, lead.title)) : h("span",{class:"muted"}, c.id === nextIssue()?.id ? "Pick on Next issue" : "—")),
+          ...HAND_FIELDS.map(([k, l, t]) => cell(c, k, l, !!t))); }))))
       : h("div",{class:"empty"},"Newsletters on the calendar show up here."));
   box.addEventListener("focusout", ev => { if (!box.contains(ev.relatedTarget)) setTimeout(releaseRender, 0); });
   return box;

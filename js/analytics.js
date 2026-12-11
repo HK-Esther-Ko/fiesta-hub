@@ -2,6 +2,7 @@
 import { S, db, h, icon, isAdmin, registerView, renderMain, pad, toast, dbErr, openDrawer, closeDrawer, deleteButton, field, input, textarea } from "./core.js";
 import { viewSheet, viewNewsletterPicks, filterBar, funnelRows, filtered } from "./funnel.js";
 import { viewNewsletter } from "./newsletter.js";
+import { viewLinkedIn } from "./linkedin.js";
 import { viewOverview, viewWins } from "./insights.js";
 
 export const METRICS = [
@@ -65,7 +66,7 @@ export function lineChart(rows, key, size){
 
 // tabs: Overview (every channel, light), Instagram (Wins · Sheet · Account), LinkedIn and Newsletter (coming soon)
 const AN_TABS = [["overview","Overview"],["instagram","Instagram"],["linkedin","LinkedIn"],["newsletter","Newsletter"]];
-const SOON = new Set(["linkedin"]);
+const SOON = new Set();
 const BRAND = {instagram:["#E1306C","instagram"], linkedin:["#0A66C2","linkedin"], newsletter:["#1b1d22","newsletter"]};
 // older links and buttons still say dashboard / sheet / picks / monthly
 const LEGACY = {dashboard:["overview"], funnel:["overview"], sheet:["instagram","sheet"], picks:["newsletter"], monthly:["instagram","account"]};
@@ -85,8 +86,9 @@ function viewAnalytics(){
   const soon = (k, title, text) => h("section",{class:"ax-panel ax-soonbox"}, chIcon(k, 18), h("h3",{}, title), h("p",{}, text));
   if (tab === "overview"){ S.fnPlat = "Instagram"; return [head, nav, ...viewOverview()]; }
   if (tab === "linkedin"){ S.fnPlat = "LinkedIn";
-    return [head, nav, soon("linkedin","LinkedIn analytics are coming soon","We're deciding how to bring LinkedIn's numbers in. Until then you can still type them in below, or in a post's Numbers tab."),
-      h("div",{class:"ax-head"}, h("h3",{},"LinkedIn sheet"), filterBar(funnelRows(), true)), ...viewSheet()]; }
+    // the page's numbers from LinkedIn's export; the hand-typed sheet (calendar LinkedIn posts) stays folded below
+    return [head, nav, ...viewLinkedIn([h("details",{class:"ax-fold"}, h("summary",{}, "Typed by hand on calendar posts (LinkedIn sheet)"),
+      h("div",{class:"ax-head"}, h("span"), filterBar(funnelRows(), true)), ...viewSheet())])]; }
   if (tab === "newsletter"){
     // Results: how the issues did · Next issue: pick Instagram winners to feature (the writing itself happens in Mailchimp)
     const ns = S.nlSub === "next" ? "next" : "results";
