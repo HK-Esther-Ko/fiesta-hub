@@ -93,34 +93,36 @@ function viewAnalytics(){
   const count = {wins:new Set(scored.filter(r => r.winner).map(r => r.c.id)).size, sheet:rows.length};
   const subnav = h("nav",{class:"ax-subnav", "aria-label":"Instagram"}, ...IG_SUBS.map(([k, l]) =>
     h("button",{type:"button", "aria-current":k === sub ? "page" : null, onclick:() => { S.igSub = k; renderMain(); }}, l, count[k] != null ? h("b",{}, count[k]) : null)));
-  const right = sub === "account" ? (isAdmin() ? h("button",{class:"btn", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null) : filterBar(funnelRows(), true);
+  const right = sub === "account" ? h("div",{class:"row"}, monthSel(), isAdmin() ? h("button",{class:"btn", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null) : filterBar(funnelRows(), true);
   const sub2 = {wins:"Winners get 1.5× a usual post, or are ticked in the Sheet", sheet:"Tick Winner to pick a win · edits save by themselves · the Google Sheet copies this every 5 minutes",
     account:"Whole-account totals from Instagram Insights, entered once a month"}[sub];
   return [head, nav, h("div",{class:"ax-subrow"}, subnav, h("span",{class:"ax-sub"}, sub2), right),
     ...(sub === "wins" ? viewWins() : sub === "sheet" ? viewSheet() : viewAccount())];
 }
-// Instagram · Account: the monthly Insights totals, one chart for every measure, and what we tried that month
+// which month the numbers at the top of Account show
+function monthSel(){
+  const rows = kpiRows(); if (!rows.length) return null;
+  const cur = rows.find(r => r.id === S.kpiMonth) || rows[rows.length - 1];
+  const sel = h("select",{class:"an-sel", "aria-label":"Month", onchange:ev => { S.kpiMonth = ev.target.value; renderMain(); }},
+    ...rows.slice().reverse().map(r => h("option",{value:r.id}, monthLabel(r.id, true)))); sel.value = cur.id;
+  return sel;
+}
+// Instagram · Account: the monthly Insights totals and one chart for every measure
 const STRIP = [["igViews","Views"],["igInteractions","Interactions"],["igNewFollowers","New followers"],["igProfileVisits","Profile visits"],["igLinkClicks","Bio link clicks"]];
 function viewAccount(){
   const rows = kpiRows();
   if (!rows.length) return [h("section",{class:"ax-panel ax-soonbox"}, h("h3",{},"No months yet"), h("p",{},"Add last month's numbers from Instagram Insights to start this page."),
     isAdmin() ? h("button",{class:"btn primary", type:"button", onclick:() => openKpi(null)},"+ Add a month") : null)];
   const cur = rows.find(r => r.id === S.kpiMonth) || rows[rows.length - 1], prev = rows[rows.indexOf(cur) - 1];
-  const sel = h("select",{class:"an-sel", "aria-label":"Month", onchange:ev => { S.kpiMonth = ev.target.value; renderMain(); }},
-    ...rows.slice().reverse().map(r => h("option",{value:r.id}, monthLabel(r.id, true)))); sel.value = cur.id;
   const key = METRICS.some(([k]) => k === S.acKey) ? S.acKey : "igViews";
   return [
     h("section",{class:"ax-strip"}, ...STRIP.map(([k, l]) => { const d = change(cur[k], prev?.[k]);
       return h("div",{}, h("span",{class:"ax-sub"}, l), h("b",{}, k === "igNewFollowers" ? signed(cur[k]) : num(cur[k])),
         h("small",{class:d ? (d.up ? "up" : "down") : "ax-sub"}, d ? `${d.text} vs ${monthLabel(prev.id)}` : prev ? `no ${monthLabel(prev.id)} number` : "first month")); })),
-    h("div",{class:"ax-mid"},
+    h("div",{},
       h("section",{class:"ax-panel"},
         h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...METRICS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === key), onclick:() => { S.acKey = k; renderMain(); }}, l))),
-        lineChart(rows, key)),
-      h("aside",{class:"ax-panel ax-exp"}, h("div",{class:"ax-exp-h"}, sel, isAdmin() ? h("button",{class:"link", type:"button", onclick:() => openKpi(cur.id)},"Edit") : null),
-        h("h4",{},"What we tested"), h("p",{}, cur.experiment || "Nothing logged."),
-        h("h4",{},"What we learned / try next"), h("p",{}, cur.notes || "—"),
-        cur.igClickRate != null ? h("p",{class:"ax-sub"}, `${cur.igClickRate}% of profile visits clicked the bio link.`) : null)),
+        lineChart(rows, key, {w:900, h:220}))),
     h("details",{class:"ax-fold"}, h("summary",{}, "All months"),
       h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
         h("thead",{}, h("tr",{}, h("th",{},"Month"), ...METRICS.map(([, l]) => h("th",{}, l)), h("th",{},"Click rate"), isAdmin() ? h("th",{}) : null)),
@@ -134,19 +136,17 @@ function openKpi(id){
   const now = new Date(), pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const month = input("kp-month", id || `${pm.getFullYear()}-${pad(pm.getMonth() + 1)}`, {type:"month"}); month.disabled = !!id;
   const inputs = METRICS.map(([k, l, hint]) => [k, l, hint, input("kp-" + k, r[k] == null ? "" : String(r[k]), {inputmode:"numeric", placeholder:"e.g. 120"})]);
-  const exp = textarea("kp-exp", r.experiment, 2, "New formats or ideas tried this month");
-  const notes = textarea("kp-notes", r.notes, 3, "What the numbers say, and what to try next");
   const msg = h("div",{class:"cmp-status"});
   openDrawer(id ? `Instagram · ${monthLabel(id, true)}` : "Add a month", [
     h("p",{class:"small muted", style:"margin:0"},"Set the Insights date range to the whole month, then copy each total."),
     h("div",{class:"fields"}, field("Month", month, true),
       ...inputs.map(([k, l, hint, i]) => h("div",{class:"field"}, h("label",{for:i.id}, l), i, h("span",{class:"hint"}, hint))),
-      field("What we tested", exp, true), field("What we learned / try next", notes, true)),
+),
     h("div",{class:"d-actions"}, id ? deleteButton(() => db.collection("kpis").doc(id).delete()) : h("span",{}),
       h("button",{class:"btn primary", type:"button", onclick:async () => {
         if (!/^\d{4}-\d{2}$/.test(month.value)){ msg.textContent = "Pick a month."; return; }
         if (month.value !== id && (S.kpis || []).some(x => x.id === month.value)){ msg.textContent = `${monthLabel(month.value, true)} already has numbers. Open that month to change it.`; return; }
-        const data = {month:month.value, experiment:exp.value.trim(), notes:notes.value.trim(), updatedAt:new Date().toISOString()};
+        const data = {month:month.value, experiment:r.experiment || "", notes:r.notes || "", updatedAt:new Date().toISOString()};
         for (const [k, l, , i] of inputs){ const v = i.value.replace(/[,\s]/g, ""); if (v === "") continue; if (isNaN(+v)){ msg.textContent = `${l} needs a number.`; return; } data[k] = +v; }
         try{ await db.collection("kpis").doc(month.value).set(data); S.kpiMonth = month.value; closeDrawer(); toast("Saved."); }catch(e){ msg.textContent = dbErr(e); }
       }}, "Save"))
