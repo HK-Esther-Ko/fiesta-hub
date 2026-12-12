@@ -144,8 +144,8 @@ export function viewNewsletter(subnav){
     h("p",{},"In Mailchimp: Analytics › Marketing dashboard › Compare message performance › Export. Then import that file here."), right)];
   const b = S.nlBrand && NL_BRANDS[S.nlBrand] ? S.nlBrand : null, list = all.filter(r => !b || r.brand === b);
   const key = METRICS.some(([k]) => k === S.nlKey) ? S.nlKey : "openRate";
-  const rk = RANGES.some(r => r[0] === S.nlRange) ? S.nlRange : "365";
-  const range = h("select",{class:"an-sel", "aria-label":"Period", onchange:e => { S.nlRange = e.target.value; renderMain(); }}, ...RANGES.map(([k, l]) => h("option",{value:k}, l))); range.value = rk;
+  const rk = RANGES.some(r => r[0] === S.fnPeriod) ? S.fnPeriod : S.fnPeriod === "all" ? "365" : "90";
+  const range = h("select",{class:"an-sel", "aria-label":"Period", onchange:e => { S.fnPeriod = e.target.value; renderMain(); }}, ...RANGES.map(([k, l]) => h("option",{value:k}, l))); range.value = rk;
   // the latest issue of each newsletter against that newsletter's last six
   const strip = Object.keys(NL_BRANDS).filter(k => !b || k === b).map(brand => {
     const mine = all.filter(r => r.brand === brand); if (!mine.length) return null;
@@ -161,17 +161,19 @@ export function viewNewsletter(subnav){
   });
   const filt = h("nav",{class:"nl-brands", "aria-label":"Newsletter"}, ...[[null,"Both"], ...Object.keys(NL_BRANDS).map(k => [k, k])].map(([k, l]) =>
     h("button",{type:"button", "aria-current":k === b ? "page" : null, onclick:() => { S.nlBrand = k; renderMain(); }}, k ? h("i",{style:`background:${NL_BRANDS[k]}`}) : null, l)));
-  const latest = all[all.length - 1];
+  const latest = all[all.length - 1], perf = performance(list, rk);
   return [
     h("div",{class:"ax-subrow"}, subnav, h("span",{class:"ax-sub"}, `${all.length} issues from Mailchimp · last import ${latest.importedAt ? day(latest.importedAt.slice(0, 10)) : "—"}`), h("div",{class:"row"}, range, right)),
     filt,
-    h("div",{class:"nl-strip"}, ...strip),
-    ...performance(list, rk),
+    perf[0],
     h("section",{class:"ax-panel"},
       h("div",{class:"nl-ch-h"},
         h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...METRICS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === key), onclick:() => { S.nlKey = k; renderMain(); }}, l))),
         h("div",{class:"nl-legend"}, ...Object.entries(NL_BRANDS).filter(([k]) => !b || k === b).map(([k, c]) => h("span",{}, h("i",{style:`background:${c}`}), k)))),
-      chart(list, key)),
+      chart(list.filter(r => { const d = new Date(); d.setDate(d.getDate() - RANGES.find(x => x[0] === rk)[2]); return parse(r.date) > d; }), key)),
+    h("div",{class:"ax-sec-h"}, h("h3",{},"Latest issues"), h("span",{class:"ax-sub"}, "each against that newsletter's last six")),
+    h("div",{class:"nl-strip"}, ...strip),
+    perf[1],
     h("details",{class:"ax-fold"}, h("summary",{}, `All issues (${list.length})`),
       h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
         h("thead",{}, h("tr",{}, h("th",{},"Sent"), h("th",{},"Newsletter"), h("th",{},"Subject"), h("th",{class:"num"},"Delivered"), h("th",{class:"num"},"Open rate"), h("th",{class:"num"},"Click rate"), h("th",{class:"num"},"Clicks"), h("th",{class:"num"},"Unsubscribed"))),

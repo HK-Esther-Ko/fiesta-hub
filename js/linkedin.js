@@ -89,9 +89,9 @@ export function viewLinkedIn(extra){
   const right = isAdmin() ? h("button",{class:"btn", type:"button", onclick:importXls, title:"LinkedIn page › Analytics › Content › Export (past 365 days)"},"Import LinkedIn file") : null;
   if (!days.length && !posts.length) return [h("div",{class:"ax-subrow"}, h("span"), h("span"), right), h("section",{class:"ax-panel ax-soonbox"}, h("h3",{},"No LinkedIn numbers yet"),
     h("p",{},"On the FIESTA LinkedIn page: Analytics › Content › Export, past 365 days. Then import that file here."), right), ...(extra || [])];
-  const rk = RANGES.some(r => r[0] === S.liRange) ? S.liRange : "90", n = RANGES.find(r => r[0] === rk)[2];
+  const rk = RANGES.some(r => r[0] === S.fnPeriod) ? S.fnPeriod : S.fnPeriod === "all" ? "365" : "90", n = RANGES.find(r => r[0] === rk)[2];
   const key = METRICS.some(([k]) => k === S.liKey) ? S.liKey : "imp";
-  const range = h("select",{class:"an-sel", "aria-label":"Period", onchange:e => { S.liRange = e.target.value; renderMain(); }}, ...RANGES.map(([k, l]) => h("option",{value:k}, l))); range.value = rk;
+  const range = h("select",{class:"an-sel", "aria-label":"Period", onchange:e => { S.fnPeriod = e.target.value; renderMain(); }}, ...RANGES.map(([k, l]) => h("option",{value:k}, l))); range.value = rk;
   const cw = window_(n, 0), pw = window_(n, 1), cur = total(inWin(days, cw)), prev = total(inWin(days, pw)), hasPrev = inWin(days, pw).length > n * .8;
   const curPosts = inWin(posts, cw), prevPosts = inWin(posts, pw);
   const ch = (a, b, isRate) => { if (!hasPrev || a == null || !b) return h("small",{class:"ax-sub"}, hasPrev ? "—" : "no earlier numbers");
@@ -108,17 +108,17 @@ export function viewLinkedIn(extra){
       tile("Clicks", num(cur.clicks), ch(cur.clicks, prev.clicks)),
       tile("Reactions", num(cur.react), ch(cur.react, prev.react), `${num(cur.comm)} comments · ${num(cur.repost)} reposts`),
       tile("Engagement rate", pct(cur.er), ch(cur.er, prev.er, true), "Clicks, reactions, comments and reposts ÷ impressions")),
+    h("section",{class:"ax-panel"},
+      h("div",{class:"nl-ch-h"},
+        h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...METRICS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === key), onclick:() => { S.liKey = k; renderMain(); }}, l))),
+        h("span",{class:"ax-sub"}, "week by week")),
+      chart(weekly(inWin(days, cw)), key)),
     top.length ? h("section",{class:"ax-panel"}, h("h3",{},"Top posts in this period"), h("span",{class:"ax-sub"}, "by impressions"),
       h("div",{class:"li-top"}, ...top.map((r, i) => h("div",{class:"li-post"},
         h("div",{class:"li-post-h"}, h("b",{}, `#${i + 1}`), h("span",{class:"ax-sub"}, `${day(r.date)} · ${r.postedBy}`)),
         h("p",{class:"li-txt"}, postLink(r, short(r.title, 140))),
         h("div",{class:"li-kpis"}, h("span",{}, h("b",{}, num(r.impressions)), " impressions"), h("span",{}, h("b",{}, num(r.clicks)), " clicks"),
           h("span",{}, h("b",{}, r.er == null ? "—" : `${(r.er * 100).toFixed(1)}%`), " engagement")))))) : null,
-    h("section",{class:"ax-panel"},
-      h("div",{class:"nl-ch-h"},
-        h("div",{class:"ax-tabs", role:"group", "aria-label":"Measure"}, ...METRICS.map(([k, l]) => h("button",{type:"button", "aria-pressed":String(k === key), onclick:() => { S.liKey = k; renderMain(); }}, l))),
-        h("span",{class:"ax-sub"}, "week by week")),
-      chart(weekly(inWin(days, cw)), key)),
     h("details",{class:"ax-fold"}, h("summary",{}, `All posts (${posts.length})`),
       h("div",{class:"tbl-scroll"}, h("table",{class:"tbl"},
         h("thead",{}, h("tr",{}, h("th",{},"Posted"), h("th",{},"Post"), h("th",{},"By"), h("th",{class:"num"},"Impressions"), h("th",{class:"num"},"Clicks"), h("th",{class:"num"},"Likes"), h("th",{class:"num"},"Comments"), h("th",{class:"num"},"Reposts"), h("th",{class:"num"},"Engagement"))),

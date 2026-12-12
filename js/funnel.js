@@ -114,7 +114,7 @@ export function fillNumbers(list){
   S.clQuery = ""; S.clWinners = false; S.igSub = "sheet";
   S.anTab = list.some(x => x.p === "LinkedIn") ? "linkedin" : "instagram";
   if (list.some(x => x.step === "24")) S.shAll = true;   // the 24-hour column sits under All columns
-  if (S.fnPeriod === "year" && list.some(x => x.c.publishDate < today().slice(0, 4) + "-01-01")) S.fnPeriod = "30";
+  if (S.fnPeriod !== "all" && list.some(x => x.c.publishDate < ymd(addDays(parse(today()), -365)))) S.fnPeriod = "all";
 }
 
 /* ---------- the live post, shown inside the hub ---------- */
@@ -241,7 +241,7 @@ const resultPill = r => { const [tone, label] = verdict(r);
   return h("span",{class:"res " + tone, title:why}, label, r.index ? h("small",{}, ` ${r.index.toFixed(1)}×`) : null); };
 /* ---------- the page ---------- */
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-const PERIODS = [["30","Last 30 days"],["90","Last 90 days"],["year","This year"],["all","All time"]];
+export const PERIODS = [["30","Last 30 days"],["90","Last 90 days"],["365","Last 12 months"],["all","All time"]];
 // "more than usual": how a post's engagement compares with the middle post of its platform's last 30 days
 const times = r => r.index ? `${r.index.toFixed(1)}×` : "—";
 // period and platform filters shared by both tabs
@@ -261,11 +261,11 @@ export function filterBar(rows, noPlat){
 }
 function normalizeFilters(){
   if (!["all", ...TRACKED].includes(S.fnPlat)) S.fnPlat = "all";
-  if (!PERIODS.some(([k]) => k === S.fnPeriod)) S.fnPeriod = "year";
+  if (!PERIODS.some(([k]) => k === S.fnPeriod)) S.fnPeriod = "90";
 }
 export function filtered(){
   normalizeFilters();
-  const from = S.fnPeriod === "all" ? "" : S.fnPeriod === "year" ? today().slice(0, 4) + "-01-01" : ymd(addDays(parse(today()), -+S.fnPeriod));
+  const from = S.fnPeriod === "all" ? "" : ymd(addDays(parse(today()), -+S.fnPeriod));
   const all = funnelRows(), rows = all.filter(r => (S.fnPlat === "all" || r.p === S.fnPlat) && r.date >= from);
   return {all, rows, scored:rows.filter(r => r.score != null)};
 }

@@ -193,8 +193,26 @@ function bestOf(wins){
 }
 
 /* ---------- Instagram · Wins ---------- */
+// the same five-number row every channel opens with: this period against the one just before it
+function igStrip(all, rows){
+  const n = S.fnPeriod === "all" ? null : +S.fnPeriod, from = n ? ymd(addDays(parse(today()), -n)) : "", pfrom = n ? ymd(addDays(parse(today()), -2 * n)) : "";
+  const prev = n ? all.filter(r => r.p === "Instagram" && r.date >= pfrom && r.date < from) : [];
+  const sum = (a, k) => a.reduce((s, r) => s + (val(r, k) || 0), 0);
+  const wr = a => { const sc = a.filter(r => r.score != null); return sc.length ? pct(sc.filter(r => r.winner).length, sc.length) : null; };
+  const ch = (a, b, rate) => { if (!n || !prev.length || a == null || b == null || (!rate && !b)) return h("small",{class:"ax-sub"}, n ? "no earlier posts" : "all time");
+    const d = rate ? a - b : Math.round((a - b) / b * 100);
+    return h("small",{class:d >= 0 ? "up" : "down"}, rate ? `${d >= 0 ? "+" : ""}${d} pts vs the ${n} days before` : `${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}% vs the ${n} days before`); };
+  const tile = (l, v, c) => h("div",{}, h("span",{class:"ax-sub"}, l), h("b",{}, v), c);
+  const w = wr(rows), wp = wr(prev);
+  return h("section",{class:"ax-strip"},
+    tile("Posts", rows.length.toLocaleString("en-US"), h("small",{class:"ax-sub"}, n && prev.length ? `${prev.length} the ${n} days before` : "")),
+    tile("Views", big(sum(rows, "views")), ch(sum(rows, "views"), sum(prev, "views"))),
+    tile("Saves", big(sum(rows, "saves")), ch(sum(rows, "saves"), sum(prev, "saves"))),
+    tile("Shares", big(sum(rows, "shares")), ch(sum(rows, "shares"), sum(prev, "shares"))),
+    tile("Win rate", w == null ? "—" : `${w}%`, ch(w, wp, true)));
+}
 export function viewWins(){
-  const {all, scored} = filtered(), wins = uniqWinners(scored);
+  const {all, rows, scored} = filtered(), wins = uniqWinners(scored);
   const {base, lines} = whatWins(scored);
   const winRate = pct(scored.filter(r => r.winner).length, scored.length);
   // share that won, month by month
@@ -202,6 +220,7 @@ export function viewWins(){
   const months = [...g].sort((a, b) => a[0].localeCompare(b[0])).slice(-6).map(([k, x]) => ({k, ...x, rate:pct(x.w, x.n)})), mHi = Math.max(10, ...months.map(m => m.rate));
   const pick = wins.find(r => r.c.id === S.igPick) || scored.find(r => r.c.id === S.igPick) || wins[0];
   return [
+    igStrip(all, rows),
     h("section",{class:"ax-panel ax-winb"},
       h("div",{}, h("h3",{},"Win rate"), h("div",{class:"ax-wr"}, `${winRate}%`),
         h("p",{class:"ax-sub"}, h("b",{}, `${scored.filter(r => r.winner).length} of ${scored.length}`), " posts with numbers won.", h("br"), `A winner gets ${funnelCfg().winnerBar}× a usual post, or is ticked in the Sheet.`)),
