@@ -249,7 +249,7 @@ function openNewGroup(){
     h("div",{class:"field full"}, h("span",{class:"lbl"},"Members"), h("div",{class:"owners"}, ...boxes.map(([t, cb]) => h("label",{for:cb.id}, cb, avatar(t, "sm"), t.name)))),
     h("div",{class:"d-actions"}, h("span",{}), h("button",{class:"btn primary", type:"button", onclick:async () => {
       const members = [S.meId, ...boxes.filter(([, cb]) => cb.checked).map(([t]) => t.id)];
-      if (!name.value.trim() || members.length < 2){ toast("Name the group and pick at least one person."); return; }
+      if (!name.value.trim()){ toast("Name the group first."); return; }  // no one picked = a private room just for me (notes, testing)
       try{ const ref = await db.collection("chats").add({name:name.value.trim(), members, createdBy:S.meId, createdAt:new Date().toISOString()});
         closeDrawer(); openChat("g:" + ref.id); }catch(e){ toast(dbErr(e)); }
     }}, "Create group"))
