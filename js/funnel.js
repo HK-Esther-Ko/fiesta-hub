@@ -533,6 +533,8 @@ function openSettings(){
 // (same link, or the one Instagram post of the right format), or becomes a new published post
 function openImport(){
   const pick = h("input",{type:"file", id:"fi-file", accept:"application/json,.json"}), msg = h("div",{class:"cmp-status"}), out = h("div",{class:"preview"});
+  // the same post with or without ?img_index=1 or a trailing slash
+  const cleanUrl = u => String(u || "").split(/[?#]/)[0].replace(/\/+$/, "").toLowerCase();
   let plan = null;
   pick.onchange = async () => {
     try{
@@ -540,7 +542,7 @@ function openImport(){
       const used = new Set();
       plan = rows.map(r => {
         const same = posts().filter(c => c.publishDate === r.date && c.platforms.includes(r.platform) && !used.has(c.id));
-        const hit = posts().find(c => c.id === r.id) || same.find(c => c.postUrls?.[r.platform] === r.link) || same.find(c => c.format === r.format && !c.perf?.[r.platform]) || (same.length === 1 && !same[0].perf?.[r.platform] ? same[0] : null);
+        const hit = posts().find(c => c.id === r.id) || same.find(c => r.link && cleanUrl(c.postUrls?.[r.platform]) === cleanUrl(r.link)) || same.find(c => c.format === r.format && !c.perf?.[r.platform]) || (same.length === 1 && !same[0].perf?.[r.platform] ? same[0] : null);
         if (hit) used.add(hit.id);
         return {r, hit};
       });
