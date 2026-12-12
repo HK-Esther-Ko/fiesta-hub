@@ -48,12 +48,39 @@ function notify(to, data, openMail){
 /* ---------- the page: one line to ask, then a to-do list grouped by when it's due ---------- */
 const TABS = [["mine","For me"],["asked","I asked"],["all","Everyone"]];
 const reqTab = () => TABS.some(([k]) => k === S.reqFilter) ? S.reqFilter : "mine";
-// type it, pick who and when, press Enter: no form to fill
+// type it, @ someone, pick when, press Enter: no form to fill
 function quickAdd(){
-  const text = h("input",{class:"qa-text", placeholder:isAdmin() ? "Ask for something… e.g. Newsletter cover image" : "Add a task for yourself…", "aria-label":"What's needed"});
-  const team = teamSorted();
-  const who = isAdmin() ? h("select",{class:"qa-sel", "aria-label":"Who's on it"}, h("option",{value:""},"👤 Who?"), ...team.map(m => h("option",{value:m.id}, m.name))) : null;
-  if (who && S.reqWho) who.value = S.reqWho;
+  const admin = isAdmin(), team = teamSorted();
+  const text = h("input",{class:"qa-text", placeholder:admin ? "Ask for something… type @ to pick who, e.g. @Tayo newsletter cover" : "Add a task for yourself…", "aria-label":"What's needed", autocomplete:"off"});
+  // the people picked with @, shown as small chips in front of the text
+  const picked = admin && S.reqWho && team.some(m => m.id === S.reqWho) ? [S.reqWho] : [];
+  const chips = h("span",{class:"qa-chips"});
+  const drawChips = () => chips.replaceChildren(...picked.map(id => h("span",{class:"qa-chip"}, "@" + (nameOf(id) || "").split(/\s+/)[0],
+    h("button",{type:"button", "aria-label":`Remove ${nameOf(id)}`, onclick:() => { picked.splice(picked.indexOf(id), 1); drawChips(); text.focus(); }}, "×"))));
+  drawChips();
+  // the @ list: opens as soon as you type @, narrows as you type the name
+  const pop = h("div",{class:"qa-pop", role:"listbox", hidden:true});
+  let hits = [], sel = 0;
+  const atWord = () => { const m = text.value.slice(0, text.selectionStart).match(/(^|\s)@([^\s@]*)$/); return m ? m[2] : null; };
+  const pick = m => {
+    const pos = text.selectionStart, before = text.value.slice(0, pos).replace(/(^|\s)@[^\s@]*$/, "$1"), after = text.value.slice(pos);
+    text.value = (before + after.replace(/^\s+/, "")).replace(/\s{2,}/g, " ");
+    if (!picked.includes(m.id)) picked.push(m.id);
+    drawChips(); pop.hidden = true; text.focus();
+    text.setSelectionRange(before.length, before.length);
+  };
+  const drawPop = () => {
+    const q = admin ? atWord() : null;
+    if (q == null){ pop.hidden = true; return; }
+    hits = team.filter(m => !picked.includes(m.id) && (m.name || "").toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+    if (!hits.length){ pop.hidden = true; return; }
+    sel = Math.min(sel, hits.length - 1);
+    pop.replaceChildren(...hits.map((m, i) => h("button",{type:"button", role:"option", class:"qa-opt" + (i === sel ? " on" : ""), "aria-selected":String(i === sel),
+      onmousedown:e => { e.preventDefault(); pick(m); }}, avatar(m, "sm"), h("span",{}, h("b",{}, m.name), m.role ? h("small",{}, m.role) : null))));
+    pop.hidden = false;
+  };
+  text.addEventListener("input", () => { sel = 0; drawPop(); });
+  text.addEventListener("blur", () => setTimeout(() => { pop.hidden = true; }, 120));
   // the due date as a labelled button ("Due date" → "Due Fri, Dec 18"); the browser's date picker opens from it
   const due = h("input",{class:"qa-date-in", type:"date", tabindex:"-1", "aria-hidden":"true"});
   const dueBtn = h("button",{class:"qa-due", type:"button", onclick:() => { try{ due.showPicker(); }catch(e){ due.focus(); due.click(); } }});
@@ -63,21 +90,28 @@ function quickAdd(){
   const go = async () => {
     const t = text.value.trim();
     if (!t){ text.focus(); return; }
-    const ownerIds = who ? (who.value ? [who.value] : []) : [S.meId];
-    if (!ownerIds.length){ who.focus(); toast("Pick who it's for."); return; }
+    const ownerIds = admin ? picked.slice() : [S.meId];
+    if (!ownerIds.length){ text.focus(); toast("Type @ and pick who it's for."); return; }
     const data = {text:t, ownerIds, ownerId:ownerIds[0], due:due.value, priority:"Medium", status:"todo", done:false, postId:"", link:"", notes:""};
     try{
       await db.collection("tasks").add({...data, createdBy:S.meId || "", createdAt:new Date().toISOString()});
       const to = ownerIds.filter(x => x !== S.meId);
       notify(to, data, false);
       toast(to.length ? `Sent to ${to.map(nameOf).join(", ")}.` : "Added.");
-      text.value = ""; due.value = ""; showDue(); text.focus();
+      text.value = ""; due.value = ""; showDue(); picked.length = 0; drawChips(); text.focus();
     }catch(e){ toast(dbErr(e)); }
   };
-  text.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.isComposing){ ev.preventDefault(); go(); } });
-  return h("div",{class:"qa"}, h("span",{class:"qa-plus", "aria-hidden":"true"},"+"), text, who, h("span",{class:"qa-due-w"}, dueBtn, due),
-    h("button",{class:"btn primary sm", type:"button", onclick:go}, isAdmin() ? "Ask" : "Add"),
-    h("button",{class:"link qa-more", type:"button", title:"Priority, a post, a link, details", onclick:() => openTask(null, {text:text.value.trim(), due:due.value, ownerIds:who && who.value ? [who.value] : []})},"More…"));
+  text.addEventListener("keydown", ev => {
+    if (!pop.hidden && hits.length){
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp"){ ev.preventDefault(); sel = (sel + (ev.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length; drawPop(); return; }
+      if ((ev.key === "Enter" || ev.key === "Tab") && !ev.isComposing){ ev.preventDefault(); pick(hits[sel]); return; }
+      if (ev.key === "Escape"){ pop.hidden = true; return; }
+    }
+    if (ev.key === "Backspace" && !text.value && picked.length){ picked.pop(); drawChips(); return; }
+    if (ev.key === "Enter" && !ev.isComposing){ ev.preventDefault(); go(); }
+  });
+  return h("div",{class:"qa"}, h("span",{class:"qa-plus", "aria-hidden":"true"},"+"), chips, text, pop, h("span",{class:"qa-due-w"}, dueBtn, due),
+    h("button",{class:"btn primary sm", type:"button", onclick:go}, admin ? "Ask" : "Add"));
 }
 // one line: tick it off, open it, see who and when
 function reqRow(t, showWho){
