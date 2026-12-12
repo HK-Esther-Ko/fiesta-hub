@@ -178,8 +178,12 @@ export function renderChatButton(){
   const n = unreadTotal(), badge = b.querySelector(".dot-badge");
   badge.textContent = n; badge.hidden = !n;
 }
+// phones show one thing at a time: the list of chats, or one chat full screen (← goes back)
+let phoneView = "list";
+const isPhone = () => matchMedia("(max-width:760px)").matches;
 export function openChat(thread){
   if (thread) current = thread;
+  phoneView = thread ? "thread" : "list";
   const p = document.getElementById("chat-panel");
   p.hidden = false; renderChatPanel();
 }
@@ -196,25 +200,44 @@ function clearThreadButton(thread){
 export function renderChatPanel(){
   const p = document.getElementById("chat-panel"); if (!p || p.hidden) return;
   if (!canSee(current)) current = "general";
-  save("hub.chat", current); markSeen(current); renderChatButton();
+  const phone = isPhone(), showThread = !phone || phoneView === "thread";
+  if (showThread){ save("hub.chat", current); markSeen(current); }
+  renderChatButton();
+  p.classList.toggle("big", !phone && load("hub.chatBig") === true);
+  p.classList.toggle("ph-thread", phone && phoneView === "thread");
+  const go = t => { current = t; phoneView = "thread"; renderChatPanel(); };
   const item = (t, label, av) => { const n = unreadIn(t);
-    return h("button",{class:"chat-item" + (t === current ? " on" : ""), type:"button", onclick:() => { current = t; renderChatPanel(); }}, av, h("span",{class:"chat-name"}, label), n ? h("span",{class:"badge"}, n) : null); };
+    return h("button",{class:"chat-item" + (t === current && !phone ? " on" : ""), type:"button", onclick:() => go(t)}, av, h("span",{class:"chat-name"}, label), n ? h("span",{class:"badge"}, n) : null); };
   const people = teamSorted().filter(t => t.id !== S.meId);
   const groups = S.chats.filter(c => (c.members || []).includes(S.meId));
+  // For you: requests waiting on me (soonest first) and chats where someone @-tagged me that I haven't read
+  const mine = S.tasks.filter(t => !t.done && taskOwners(t).includes(S.meId)).sort((a, b) => (a.due || "9").localeCompare(b.due || "9")).slice(0, 4);
+  const tagged = [...new Set(S.messages.filter(m => m.authorId !== S.meId && (m.mentions || []).includes(S.meId) && !m.taskId && !m.taskIds && m.createdAt > (load(seenKey(m.thread)) || "")).map(m => m.thread))].filter(canSee);
+  const forYou = mine.length || tagged.length ? [h("div",{class:"chat-sec"},"For you"),
+    ...mine.map(t => h("button",{class:"chat-item fy", type:"button", onclick:() => t.thread && canSee(t.thread) ? go(t.thread) : openTask(t.id)},
+      h("span",{class:"fy-ic", "aria-hidden":"true"}, "☐"), h("span",{class:"chat-name"}, t.text), duePill(t))),
+    ...tagged.map(t => h("button",{class:"chat-item fy", type:"button", onclick:() => go(t)}, h("span",{class:"fy-ic at", "aria-hidden":"true"}, "@"), h("span",{class:"chat-name"}, `Tagged in ${threadTitle(t)}`)))] : [];
+  const close = () => { p.hidden = true; };
+  const big = load("hub.chatBig") === true;
   p.replaceChildren(
     h("div",{class:"chat-side"},
+      h("div",{class:"chat-side-h"}, h("b",{},"Chat"), h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close chat", onclick:close}, icon("close", 18))),
+      ...forYou,
       h("div",{class:"chat-sec"},"Channels"), item("general", "Team", h("span",{class:"av sm chan"}, "#")),
       h("div",{class:"chat-sec"}, "Groups", h("button",{class:"icon-btn ghost xs", type:"button", "aria-label":"New group", onclick:openNewGroup}, icon("plus", 14))),
       ...groups.map(g => item("g:" + g.id, g.name, h("span",{class:"av sm chan"}, (g.name || "G")[0].toUpperCase()))),
       h("div",{class:"chat-sec"},"Direct"),
       ...people.map(t => item(dmThread(S.meId, t.id), t.name, avatar(t, "sm")))),
-    h("div",{class:"chat-main"},
-      h("div",{class:"chat-top"}, h("b",{}, threadTitle(current)),
+    ...(showThread ? [h("div",{class:"chat-main"},
+      h("div",{class:"chat-top"},
+        h("div",{class:"row tight"}, phone ? h("button",{class:"icon-btn ghost chat-back", type:"button", "aria-label":"Back to chats", onclick:() => { phoneView = "list"; renderChatPanel(); }}, "←") : null, h("b",{}, threadTitle(current))),
         h("div",{class:"row tight"}, isAdmin() && current.startsWith("dm:") ? clearThreadButton(current) : null,
-          h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close chat", onclick:() => { p.hidden = true; }}, icon("close", 18)))),
-      threadList(current), composer(current)));
+          phone ? null : h("button",{class:"icon-btn ghost", type:"button", "aria-label":big ? "Make chat smaller" : "Make chat bigger", title:big ? "Smaller" : "Bigger",
+            onclick:() => { save("hub.chatBig", !big); renderChatPanel(); }}, big ? "⤡" : "⤢"),
+          h("button",{class:"icon-btn ghost", type:"button", "aria-label":"Close chat", onclick:close}, icon("close", 18)))),
+      threadList(current), composer(current))] : []));
   updateThreads();
-  p.querySelector("textarea")?.focus();
+  if (!phone) p.querySelector("textarea")?.focus();
 }
 function openNewGroup(){
   const name = input("grp-name", "", {placeholder:"e.g. Newsletter crew"});

@@ -1829,3 +1829,19 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 .lc-m{display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:12px} .lc-m .pill{font-size:11px}
 .lc-add{margin-top:4px; border:0; border-top:1px dashed var(--line); background:none; font:inherit; font-size:13px; padding:8px 0 2px; outline:0; color:var(--ink)}
 .cmp-modes{flex-wrap:wrap}
+/* chat panel: header on the list, For you, bigger mode, phones one screen at a time */
+.chat-side-h{display:none; align-items:center; justify-content:space-between; padding:6px 8px 4px} .chat-side-h b{font-size:17px}
+.chat-item.fy{font-weight:500}
+.chat-item.fy .pill{flex:none; font-size:10.5px}
+.fy-ic{flex:none; width:24px; height:24px; display:grid; place-items:center; border-radius:7px; background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); font-weight:800; font-size:13px}
+.chat-panel.big{top:16px; bottom:16px; right:16px; height:auto; width:min(1100px, calc(100% - 32px)); grid-template-columns:250px minmax(0,1fr)}
+@media (max-width:760px){
+  .chat-panel{inset:0; width:auto; height:auto; border-radius:0; z-index:40; grid-template-columns:1fr; grid-template-rows:minmax(0,1fr)}
+  .chat-panel .chat-side{max-height:none; border:0; background:var(--surface); padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+  .chat-panel .chat-side-h{display:flex; padding:8px 8px 6px}
+  .chat-panel .chat-item{padding:10px 8px; font-size:15px}
+  .chat-panel.ph-thread .chat-side{display:none}
+  .chat-panel .chat-main{padding-bottom:env(safe-area-inset-bottom)}
+  .chat-back{font-size:20px}
+  .chat-panel:not([hidden]) ~ .chat-fab, body:has(.chat-panel:not([hidden])) .chat-fab{display:none}
+}
