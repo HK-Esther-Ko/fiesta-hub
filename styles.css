@@ -1845,3 +1845,8 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
   .chat-back{font-size:20px}
   .chat-panel:not([hidden]) ~ .chat-fab, body:has(.chat-panel:not([hidden])) .chat-fab{display:none}
 }
+
+/* request mode hint: one quiet line under the box; phones send with the button, so no keyboard hint there */
+.composer .cmp-hint{display:block;text-align:right;font-size:11.5px;margin:-2px 2px 0}
+.composer .cmp-hint[hidden]{display:none}
+@media (max-width:760px){.composer .cmp-hint{display:none}}

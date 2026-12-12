@@ -117,46 +117,48 @@ export function composer(thread){
   }
   function pick(i){ const t = matches[i]; if (!t) return; const pos = ta.selectionStart;
     ta.value = ta.value.slice(0, start) + "@" + t.name + " " + ta.value.slice(pos); const np = start + t.name.length + 2; ta.setSelectionRange(np, np); close(); ta.focus(); }
-  // Request / To-do list modes (admins). Request: the message becomes one request for the people @-tagged (or the other
-  // person in a DM). To-do list: one line per to-do ("@Tayo newsletter cover"), sent as one card everyone ticks off.
+  // Request mode (admins): one request per line ("@Tayo newsletter cover"). One line becomes a request card for the
+  // people @-tagged (or the other person in a DM); several lines become one to-do list card everyone ticks off.
   let mode = "msg";
   const due = h("input",{class:"qa-date-in", type:"date", tabindex:"-1", "aria-hidden":"true"});
   const dueBtn = h("button",{class:"qa-due sm", type:"button", hidden:true, onclick:() => { try{ due.showPicker(); }catch(e){ due.focus(); due.click(); } }});
   const showDue = () => { dueBtn.replaceChildren(icon("calendar", 13), due.value ? `Due ${parse(due.value).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}` : "Due date"); dueBtn.classList.toggle("set", !!due.value); };
   due.onchange = showDue; showDue();
-  const PH = {msg:"Write a message. Type @ to tag someone.", req:"@who and what's needed, e.g. @Tayo newsletter cover",
-    list:"One to-do per line, e.g.\n@Tayo newsletter cover\n@Gaia upload Round Rock photos"};
+  const PH = {msg:"Write a message. Type @ to tag someone.",
+    req:"One request per line, e.g.\n@Tayo newsletter cover\n@Gaia upload Round Rock photos"};
+  const lineCount = () => ta.value.split("\n").filter(x => x.trim()).length;
+  const label = () => { const n = lineCount(); send.textContent = mode === "msg" ? "Send" : n > 1 ? `Send ${n} requests` : "Send request"; };
   const setMode = m => { mode = mode === m ? "msg" : m;
-    reqBtn.setAttribute("aria-pressed", String(mode === "req")); listBtn.setAttribute("aria-pressed", String(mode === "list"));
-    dueBtn.hidden = mode === "msg"; send.textContent = mode === "req" ? "Send request" : mode === "list" ? "Send list" : "Send";
-    ta.placeholder = PH[mode]; ta.rows = mode === "list" ? 4 : 2; hint.textContent = mode === "list" ? "Enter for a new line · ⌘/Ctrl+Enter to send" : "Enter to send · Shift+Enter for a new line"; ta.focus(); };
-  const reqBtn = isAdmin() ? h("button",{class:"cmp-req", type:"button", "aria-pressed":"false", title:"Send this as a request: it lands on their to-do list", onclick:() => setMode("req")}, icon("requests", 13), "Request") : null;
-  const listBtn = isAdmin() ? h("button",{class:"cmp-req", type:"button", "aria-pressed":"false", title:"A to-do list card: one line per to-do, each with its own person", onclick:() => setMode("list")}, "☑", "To-do list") : null;
-  const hint = h("span",{class:"small muted cmp-hint"}, "Enter to send · Shift+Enter for a new line");
+    reqBtn.setAttribute("aria-pressed", String(mode === "req"));
+    dueBtn.hidden = mode === "msg"; hint.hidden = mode === "msg"; label();
+    ta.placeholder = PH[mode]; ta.rows = mode === "req" ? 4 : 2; ta.focus(); };
+  const reqBtn = isAdmin() ? h("button",{class:"cmp-req", type:"button", "aria-pressed":"false", title:"One request per line: each lands on that person's to-do list", onclick:() => setMode("req")}, icon("requests", 13), "Request") : null;
+  const hint = h("span",{class:"small muted cmp-hint", hidden:true}, "Enter = new line · Ctrl+Enter to send");
   const post = S.content.find(c => c.id === thread);
   const dmOthers = thread.startsWith("dm:") ? thread.slice(3).split("|").filter(x => x !== S.meId) : [];
   async function go(){
     const text = ta.value.trim(); if (!text || !S.meId) return;
     send.disabled = true;
     try{
-      if (mode === "req"){
+      const lines = text.split("\n").map(x => x.trim()).filter(Boolean);
+      if (mode === "req" && lines.length === 1){
         const ownerIds = [...new Set([...extractMentions(text), ...dmOthers])];
         if (!ownerIds.length){ toast("Type @ and pick who it's for."); send.disabled = false; return; }
         const id = await addTodo(text, ownerIds, due.value, thread, post);
         await db.collection("messages").add({thread, text, authorId:S.meId, mentions:ownerIds, taskId:id, createdAt:new Date().toISOString()});
-        due.value = ""; showDue(); setMode("req");
-      } else if (mode === "list"){
-        const lines = text.split("\n").map(x => x.trim()).filter(Boolean), ids = [], who = new Set();
+        due.value = ""; showDue();
+      } else if (mode === "req"){
+        const ids = [], who = new Set();
         for (const line of lines){ const o = extractMentions(line); const own = o.length ? o : dmOthers.length === 1 ? dmOthers : [];
           own.forEach(x => who.add(x)); ids.push(await addTodo(line, own, due.value, thread, post)); }
         await db.collection("messages").add({thread, text:`To-do list (${ids.length})`, authorId:S.meId, mentions:[...who], taskIds:ids, createdAt:new Date().toISOString()});
-        due.value = ""; showDue(); setMode("list");
+        due.value = ""; showDue();
       } else await db.collection("messages").add({thread, text, authorId:S.meId, mentions:extractMentions(text), createdAt:new Date().toISOString()});
-      ta.value = "";
+      ta.value = ""; label();
     }catch(e){ toast(dbErr(e)); }
     send.disabled = false;
   }
-  ta.addEventListener("input", () => { active = 0; update(); });
+  ta.addEventListener("input", () => { active = 0; update(); label(); });
   ta.addEventListener("blur", () => setTimeout(close, 150));
   ta.addEventListener("keydown", e => {
     if (!menu.hidden){
@@ -165,10 +167,10 @@ export function composer(thread){
       if (e.key === "Enter" || e.key === "Tab"){ e.preventDefault(); pick(active); return; }
       if (e.key === "Escape"){ close(); return; }
     }
-    if (e.key === "Enter" && !e.isComposing && (mode === "list" ? (e.metaKey || e.ctrlKey) : !e.shiftKey)){ e.preventDefault(); go(); }
+    if (e.key === "Enter" && !e.isComposing && (mode === "req" ? (e.metaKey || e.ctrlKey) : !e.shiftKey)){ e.preventDefault(); go(); }
   });
   send.onclick = go;
-  return h("div",{class:"composer"}, menu, ta, h("div",{class:"cmp-foot"}, h("div",{class:"row tight cmp-modes"}, reqBtn, listBtn, h("span",{class:"qa-due-w"}, dueBtn, due)), h("div",{class:"row"}, send)));
+  return h("div",{class:"composer"}, menu, ta, hint, h("div",{class:"cmp-foot"}, h("div",{class:"row tight cmp-modes"}, reqBtn, h("span",{class:"qa-due-w"}, dueBtn, due)), h("div",{class:"row"}, send)));
 }
 
 /* ---------- floating chat panel ---------- */
