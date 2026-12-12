@@ -1736,3 +1736,10 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 .bx-v{display:flex; align-items:baseline; gap:8px; margin-top:auto} .bx-v b{font-size:26px; letter-spacing:-.02em}
 .bx-m{font-size:12px}
 @media (max-width:900px){ .ax-best3{grid-template-columns:1fr} }
+/* Home · Last 30 days: one line per channel */
+.hm-crs{display:flex; flex-direction:column; padding:2px 10px 10px}
+.hm-cr{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; padding:12px 8px; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; border-radius:12px}
+.hm-cr + .hm-cr{border-top:1px solid var(--line); border-radius:0}
+.hm-cr:hover{background:var(--hover, #f6f7f9)}
+.hm-cr-l{display:flex; flex-direction:column; gap:2px} .hm-cr-l b{font-size:14px} .hm-cr-l small{font-size:12px; color:var(--muted)}
+.hm-cr-v{display:flex; align-items:center; gap:8px} .hm-cr-v b{font-size:22px; font-weight:800; font-variant-numeric:tabular-nums}

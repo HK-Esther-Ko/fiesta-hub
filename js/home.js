@@ -7,6 +7,8 @@ import { kpiRows, change, num, signed, monthLabel } from "./analytics.js";
 import { funnelRows, openPerf, explainIndex, needsNumbers, fillNumbers } from "./funnel.js";
 import { CHANNELS, channelUrl } from "./drive.js";
 import { openMeeting, openMeetingSchedule, meetEvery } from "./meeting.js";
+import { nlIssues } from "./newsletter.js";
+import { liDays } from "./linkedin.js";
 import { gConnected, gEventsOn, gTasks, gTime, connectRow, staleRow, initGcal } from "./gcal.js";
 
 const short = v => v == null ? "—" : Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(0)}K` : Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(Math.round(v));
@@ -128,15 +130,32 @@ function justUpCard(){
       u.url ? h("a",{class:"hm-go", href:u.url, target:"_blank", rel:"noopener", "aria-label":`Open on ${u.p}`},"↗") : null)))
       : h("div",{class:"empty"},"Nothing up yet."));
 }
-// this month's three numbers in one small card; the charts live on Analytics
+// one line per channel, last 30 days against the 30 before (the same numbers as Analytics › Overview)
 function numbersCard(chans){
-  const rows = kpiRows(), last = rows[rows.length - 1], prev = rows[rows.length - 2];
-  const one = (label, key, fmtv) => { const d = last && prev ? change(last[key], prev[key]) : null;
-    return h("div",{class:"hm-n"}, h("span",{class:"kt-l"}, label), h("div",{class:"kt-row"}, h("b",{}, last && last[key] != null ? fmtv(last[key]) : "—"),
-      d ? h("span",{class:"delta " + (d.up ? "up" : "down")}, `${d.up ? "▲" : "▼"} ${d.text}`) : null)); };
-  return card(last ? `Instagram · ${monthLabel(last.id, true)}` : "This month", linkBtn("Analytics", () => setView("analytics")),
-    h("div",{class:"hm-ns"}, one("New followers", "igNewFollowers", signed), one("Views", "igViews", short), one("Shares", "igShares", num), one("Link clicks", "igLinkClicks", num)),
-    last ? null : h("p",{class:"small muted pad-x"},"Add this month's numbers on Analytics."),
+  const d30 = ymd(addDays(parse(today()), -30)), d60 = ymd(addDays(parse(today()), -60));
+  const pctCh = (a, b) => b ? Math.round((a - b) / b * 100) : null;
+  const delta = (d, unit) => d == null ? null : h("span",{class:"delta " + (d >= 0 ? "up" : "down")}, `${d >= 0 ? "▲" : "▼"} ${unit ? Math.abs(d).toFixed(1) : Math.abs(d)}${unit || "%"}`);
+  // Instagram: post views
+  const ig = funnelRows().filter(r => r.p === "Instagram"), v = r => r.m?.views ?? r.m?.live?.views ?? 0;
+  const igNow = ig.filter(r => r.date >= d30), igBefore = ig.filter(r => r.date >= d60 && r.date < d30);
+  const views = igNow.reduce((s, r) => s + v(r), 0), viewsB = igBefore.reduce((s, r) => s + v(r), 0);
+  const wins = new Set(igNow.filter(r => r.winner).map(r => r.c.id)).size;
+  // Newsletter: issues sent, open rate (real opens only)
+  const nl = nlIssues(), nlNow = nl.filter(r => r.date >= d30), nlB = nl.filter(r => r.date >= d60 && r.date < d30);
+  const rate = a => { const d = a.reduce((s, r) => s + (r.delivered || 0), 0); return d ? a.reduce((s, r) => s + (r.opensNoMpp ?? r.opens ?? 0), 0) / d * 100 : null; };
+  const or = rate(nlNow), orB = rate(nlB);
+  // LinkedIn: page impressions
+  const days = liDays(), imp = a => a.reduce((s, x) => s + (x.imp || 0), 0);
+  const liNow = imp(days.filter(x => x.date > d30)), liB = imp(days.filter(x => x.date > d60 && x.date <= d30));
+  const row = (p, tab, big, d, sub, has) => h("button",{class:"hm-cr", type:"button", onclick:() => { S.anTab = tab; setView("analytics"); }},
+    h("span",{class:"ax-ico", style:`background:${{Instagram:"#E1306C", Newsletter:"#1b1d22", LinkedIn:"#0A66C2"}[p]}`}, icon(PLATFORMS[p].icon, 12)),
+    h("span",{class:"hm-cr-l"}, h("b",{}, p), h("small",{}, sub)),
+    h("span",{class:"hm-cr-v"}, h("b",{}, has ? big : "—"), has ? d : null));
+  return card("Last 30 days", linkBtn("Analytics", () => setView("analytics")),
+    h("div",{class:"hm-crs"},
+      row("Instagram", "instagram", short(views), delta(pctCh(views, viewsB)), `post views · ${wins} winner${wins === 1 ? "" : "s"}`, ig.length > 0),
+      row("Newsletter", "newsletter", or == null ? "—" : `${or.toFixed(1)}%`, or != null && orB != null ? delta(+(or - orB).toFixed(1), " pts") : null, `open rate · ${nlNow.length} issue${nlNow.length === 1 ? "" : "s"} sent`, nl.length > 0),
+      row("LinkedIn", "linkedin", short(liNow), delta(pctCh(liNow, liB)), "page impressions", days.length > 0)),
     chans.length ? chanRow(chans) : null);
 }
 // our channels as one quiet line per brand: round icons that open the channel (no boxes)
