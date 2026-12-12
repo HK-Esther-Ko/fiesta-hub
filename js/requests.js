@@ -35,7 +35,7 @@ export function taskRow(t, showOwner){
     h("div",{class:"when"}, duePill(t)));
 }
 // tell the people a request went to (the email hook if it's set up, otherwise a pre-filled email when asked)
-function notify(to, data, openMail){
+export function notify(to, data, openMail){
   if (!to.length) return;
   const p = S.content.find(c => c.id === data.postId);
   const subject = `${nameOf(S.meId)} needs: ${data.text}`;

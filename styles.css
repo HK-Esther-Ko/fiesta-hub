@@ -1795,3 +1795,37 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 .qa-opt{display:flex; align-items:center; gap:10px; border:0; background:none; text-align:left; font:inherit; padding:7px 8px; border-radius:8px; cursor:pointer; color:var(--ink)}
 .qa-opt span{display:flex; flex-direction:column} .qa-opt b{font-size:14px} .qa-opt small{font-size:12px; color:var(--muted)}
 .qa-opt.on, .qa-opt:hover{background:var(--sunken)}
+/* chat: Request switch + request cards */
+.cmp-req{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--surface); color:var(--muted); border-radius:999px; padding:5px 11px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer}
+.cmp-req[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+.qa-due.sm{padding:5px 9px; font-size:12.5px}
+.qa-due[hidden]{display:none}
+.msg-req{display:flex; align-items:center; gap:10px; cursor:default; padding:10px 12px; border-color:color-mix(in srgb, var(--accent) 35%, var(--line)); background:color-mix(in srgb, var(--accent) 5%, var(--surface))}
+.msg-req:hover{border-color:color-mix(in srgb, var(--accent) 35%, var(--line))}
+.msg-req-b{all:unset; cursor:pointer; flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+.msg-req-b .lbl{font-size:11.5px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.04em}
+.msg-req-b .lbl .muted{text-transform:none; letter-spacing:0; font-weight:500}
+.msg-req-b b{font-size:14px}
+.msg-req-m{display:flex; gap:6px; flex-wrap:wrap}
+.rq-tick{flex:none; border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:5px 11px; font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; color:var(--ink)}
+.rq-tick:hover{border-color:var(--ink)}
+.rq-tick.on{background:#e8f5ec; border-color:#bfe3cb; color:#1f7a45}
+/* chat: the messages scroll, the box to type in always stays visible */
+.chat-main{min-height:0; display:flex; flex-direction:column}
+.chat-main .thread{min-height:0}
+.chat-main .composer{flex:none}
+@media (max-width:760px){ .chat-panel{grid-template-rows:auto minmax(0,1fr)} }
+/* chat: to-do list card */
+.msg-list{margin-top:4px; width:min(100%, 440px); border:1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background:var(--surface); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:2px}
+.lc-h{display:flex; align-items:center; gap:8px; padding-bottom:6px; margin-bottom:2px; border-bottom:1px solid var(--line)}
+.lc-h .lbl{font-size:11.5px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.04em}
+.lc-bar{margin-left:auto; width:70px; height:5px; border-radius:3px; background:var(--sunken); overflow:hidden} .lc-bar i{display:block; height:100%; background:#2f9a5c; border-radius:3px}
+.lc-row{display:flex; align-items:flex-start; gap:10px; padding:6px 0}
+.lc-box{flex:none; width:20px; height:20px; margin-top:1px; border-radius:6px; border:1.5px solid #c4c8cf; background:var(--surface); color:#fff; font-size:13px; font-weight:800; line-height:1; cursor:pointer; display:grid; place-items:center; padding:0}
+.lc-box:hover:not(:disabled){border-color:var(--ink)} .lc-box:disabled{cursor:default; opacity:.6}
+.lc-box.on{background:#2f9a5c; border-color:#2f9a5c}
+.lc-t{all:unset; cursor:pointer; flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; font-size:14px}
+.lc-row.done .lc-t > span:first-child{text-decoration:line-through; color:var(--muted)}
+.lc-m{display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:12px} .lc-m .pill{font-size:11px}
+.lc-add{margin-top:4px; border:0; border-top:1px dashed var(--line); background:none; font:inherit; font-size:13px; padding:8px 0 2px; outline:0; color:var(--ink)}
+.cmp-modes{flex-wrap:wrap}

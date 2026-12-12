@@ -71,7 +71,7 @@ function todoCard(me, open, myPosts){
         h("span",{class:"pf", style:"--c:var(--accent)"}, icon("analytics", 14)),
         h("div",{class:"item-b"}, h("div",{class:"t"}, `Add numbers to ${owe.length} post${owe.length === 1 ? "" : "s"}`), h("div",{class:"meta"},"Analytics → Sheet"))) : null)
       : h("div",{class:"empty"},"Nothing waiting on you. 🎉"),
-    open.length > 4 ? h("div",{class:"more"}, linkBtn(`See all ${open.length} tasks`, () => { S.reqFilter = "mine"; setView("requests"); })) : null,
+    h("div",{class:"more"}, linkBtn(open.length > 4 ? `All requests (${open.length} for you)` : "All requests", () => { S.reqFilter = "mine"; setView("requests"); })),
     connectRow());
 }
 // minutes after midnight from "1:30 PM" or "1:30–2:15 PM" (am/pm taken from the end when the start has none)
@@ -115,7 +115,8 @@ function dayCard(open, myPosts, owe, postRow){
     h("div",{class:"gc-sec"}, h("span",{}, `Today · ${parse(d).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}`), staleRow()),
     rows.length ? h("div",{class:"list"}, ...list) : h("div",{class:"empty"},"Nothing on your calendar today."),
     h("div",{class:"gc-sec"},"To do"),
-    hubs.length || tasks.length ? h("div",{class:"list"}, ...hubs, ...tasks) : h("div",{class:"empty"},"Nothing waiting on you. 🎉"));
+    hubs.length || tasks.length ? h("div",{class:"list"}, ...hubs, ...tasks) : h("div",{class:"empty"},"Nothing waiting on you. 🎉"),
+    h("div",{class:"more"}, linkBtn(open.length > 4 ? `All requests (${open.length} for you)` : "All requests", () => { S.reqFilter = "mine"; setView("requests"); })));
 }
 // everything that went up lately, newest first, so everyone knows
 function justUpCard(){

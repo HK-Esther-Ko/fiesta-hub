@@ -1,7 +1,7 @@
 // Team chat: one team channel, direct messages, small group chats, and per-post threads.
 // Opens as a floating panel (bottom right) instead of a full page.
-import { S, db, h, icon, avatar, isAdmin, nameOf, teamById, teamSorted, relTime, toast, dbErr, load, save, openDrawer, closeDrawer, field, input } from "./core.js";
-import { openTask, duePill } from "./requests.js";
+import { S, db, h, icon, avatar, isAdmin, nameOf, teamById, teamSorted, relTime, toast, dbErr, load, save, openDrawer, closeDrawer, field, input, parse, taskOwners, daysUntil } from "./core.js";
+import { openTask, duePill, notify } from "./requests.js";
 import { deleteThread } from "../firebase.js";
 
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -39,8 +39,49 @@ function markSeen(t){ const last = S.messages.filter(m => m.thread === t).pop();
 function requestCard(id){
   const t = S.tasks.find(x => x.id === id);
   if (!t) return h("div",{class:"msg-req gone"},"Request removed");
-  return h("button",{class:"msg-req" + (t.done ? " done" : ""), type:"button", onclick:() => openTask(id)},
-    h("span",{class:"lbl"}, t.done ? "Request · done" : "Request"), h("b",{}, t.text), duePill(t));
+  const owners = taskOwners(t), canTick = owners.includes(S.meId) || isAdmin();
+  const tick = canTick ? h("button",{class:"rq-tick" + (t.done ? " on" : ""), type:"button", "aria-pressed":String(!!t.done), title:t.done ? "Mark not done" : "Mark done",
+    onclick:async e => { e.stopPropagation(); const done = !t.done;
+      try{ await db.collection("tasks").doc(id).update({done, status:done ? "done" : "todo", doneAt:done ? new Date().toISOString() : null}); }catch(err){ toast(dbErr(err)); } }}, t.done ? "✓ Done" : "Mark done") : null;
+  return h("div",{class:"msg-req" + (t.done ? " done" : "")},
+    h("button",{class:"msg-req-b", type:"button", onclick:() => openTask(id)},
+      h("span",{class:"lbl"}, "Request", h("span",{class:"muted"}, ` · for ${owners.map(x => (nameOf(x) || "").split(/\s+/)[0]).join(", ") || "—"}`)),
+      h("b",{}, t.text), h("span",{class:"msg-req-m"}, t.due && (t.done || daysUntil(t.due) > 3) ? h("span",{class:"pill"}, "Due " + parse(t.due).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})) : duePill(t))),
+    tick);
+}
+// one to-do from a line of text: the @names say who it's for and come out of the text
+async function addTodo(line, ownerIds, due, thread, post){
+  const what = S.team.reduce((s, m) => m.name ? s.replace(new RegExp("@" + escRe(m.name), "gi"), "") : s, line).replace(/\s+/g, " ").trim() || line;
+  const data = {text:what.slice(0, 200), ownerIds, ownerId:ownerIds[0] || "", due:due || "", priority:"Medium", status:"todo", done:false, postId:post?.id || "", link:"", notes:""};
+  const ref = await db.collection("tasks").add({...data, thread, createdBy:S.meId, createdAt:new Date().toISOString()});
+  notify(ownerIds.filter(x => x !== S.meId), data, false);
+  return ref.id;
+}
+const tickTask = async (t, e) => { e.stopPropagation(); const done = !t.done;
+  try{ await db.collection("tasks").doc(t.id).update({done, status:done ? "done" : "todo", doneAt:done ? new Date().toISOString() : null}); }catch(err){ toast(dbErr(err)); } };
+// a to-do list sent from chat: one card, a line per to-do, each person ticks their own; anyone who can edit adds a line
+function listCard(m){
+  const items = (m.taskIds || []).map(id => S.tasks.find(t => t.id === id)).filter(Boolean), done = items.filter(t => t.done).length;
+  const row = t => { const owners = taskOwners(t), can = owners.includes(S.meId) || isAdmin();
+    return h("div",{class:"lc-row" + (t.done ? " done" : "")},
+      h("button",{class:"lc-box" + (t.done ? " on" : ""), type:"button", disabled:!can, "aria-pressed":String(!!t.done), "aria-label":t.done ? "Mark not done" : "Mark done", onclick:e => tickTask(t, e)}, t.done ? "✓" : ""),
+      h("button",{class:"lc-t", type:"button", onclick:() => openTask(t.id)}, h("span",{}, t.text),
+        h("span",{class:"lc-m"}, owners.length ? owners.map(x => h("span",{class:"mention"}, "@" + (nameOf(x) || "").split(/\s+/)[0])) : h("span",{class:"muted"},"no one yet"),
+          t.due ? (t.done || daysUntil(t.due) > 3 ? h("span",{class:"pill"}, parse(t.due).toLocaleDateString("en-US",{month:"short", day:"numeric"})) : duePill(t)) : null))); };
+  let add = null;
+  if (isAdmin()){
+    add = h("input",{class:"lc-add", placeholder:"+ Add a to-do: @who what", "aria-label":"Add a to-do"});
+    add.addEventListener("keydown", async e => { if (e.key !== "Enter" || e.isComposing) return; e.preventDefault();
+      const line = add.value.trim(); if (!line) return; add.disabled = true;
+      try{ const id = await addTodo(line, extractMentions(line), "", m.thread, S.content.find(c => c.id === m.thread));
+        await db.collection("messages").doc(m.id).update({taskIds:[...(m.taskIds || []), id]}); add.value = ""; }
+      catch(err){ toast(dbErr(err)); }
+      add.disabled = false; add.focus(); });
+  }
+  return h("div",{class:"msg-list"},
+    h("div",{class:"lc-h"}, h("span",{class:"lbl"}, "To-do list"), h("span",{class:"muted small"}, `${done} of ${items.length} done`),
+      h("span",{class:"lc-bar"}, h("i",{style:`width:${items.length ? done / items.length * 100 : 0}%`}))),
+    ...items.map(row), add);
 }
 export function threadList(thread){ return h("div",{class:"thread", "data-thread":thread}); }
 export function updateThreads(){
@@ -53,7 +94,7 @@ export function updateThreads(){
       const cont = p && p.authorId === m.authorId && Date.parse(m.createdAt) - Date.parse(p.createdAt) < 5 * 60000;
       return h("div",{class:"msg" + (mine ? " mine" : "") + (cont ? " cont" : "")}, mine ? null : (cont ? h("span") : avatar(a, "sm")),
         h("div",{class:"msg-b"}, cont ? null : h("div",{class:"msg-h"}, mine ? null : h("b",{}, a?.name || "Someone"), h("span",{class:"muted small"}, relTime(m.createdAt))),
-          h("div",{class:"msg-t"}, ...richText(m.text || "")), m.taskId ? requestCard(m.taskId) : null));
+          m.taskIds ? listCard(m) : m.taskId ? requestCard(m.taskId) : h("div",{class:"msg-t"}, ...richText(m.text || ""))));
     }) : [h("div",{class:"empty"}, "No messages yet.")]));
     if (near) el.scrollTop = el.scrollHeight;
   });
@@ -76,11 +117,43 @@ export function composer(thread){
   }
   function pick(i){ const t = matches[i]; if (!t) return; const pos = ta.selectionStart;
     ta.value = ta.value.slice(0, start) + "@" + t.name + " " + ta.value.slice(pos); const np = start + t.name.length + 2; ta.setSelectionRange(np, np); close(); ta.focus(); }
+  // Request / To-do list modes (admins). Request: the message becomes one request for the people @-tagged (or the other
+  // person in a DM). To-do list: one line per to-do ("@Tayo newsletter cover"), sent as one card everyone ticks off.
+  let mode = "msg";
+  const due = h("input",{class:"qa-date-in", type:"date", tabindex:"-1", "aria-hidden":"true"});
+  const dueBtn = h("button",{class:"qa-due sm", type:"button", hidden:true, onclick:() => { try{ due.showPicker(); }catch(e){ due.focus(); due.click(); } }});
+  const showDue = () => { dueBtn.replaceChildren(icon("calendar", 13), due.value ? `Due ${parse(due.value).toLocaleDateString("en-US",{weekday:"short", month:"short", day:"numeric"})}` : "Due date"); dueBtn.classList.toggle("set", !!due.value); };
+  due.onchange = showDue; showDue();
+  const PH = {msg:"Write a message. Type @ to tag someone.", req:"@who and what's needed, e.g. @Tayo newsletter cover",
+    list:"One to-do per line, e.g.\n@Tayo newsletter cover\n@Gaia upload Round Rock photos"};
+  const setMode = m => { mode = mode === m ? "msg" : m;
+    reqBtn.setAttribute("aria-pressed", String(mode === "req")); listBtn.setAttribute("aria-pressed", String(mode === "list"));
+    dueBtn.hidden = mode === "msg"; send.textContent = mode === "req" ? "Send request" : mode === "list" ? "Send list" : "Send";
+    ta.placeholder = PH[mode]; ta.rows = mode === "list" ? 4 : 2; hint.textContent = mode === "list" ? "Enter for a new line · ⌘/Ctrl+Enter to send" : "Enter to send · Shift+Enter for a new line"; ta.focus(); };
+  const reqBtn = isAdmin() ? h("button",{class:"cmp-req", type:"button", "aria-pressed":"false", title:"Send this as a request: it lands on their to-do list", onclick:() => setMode("req")}, icon("requests", 13), "Request") : null;
+  const listBtn = isAdmin() ? h("button",{class:"cmp-req", type:"button", "aria-pressed":"false", title:"A to-do list card: one line per to-do, each with its own person", onclick:() => setMode("list")}, "☑", "To-do list") : null;
+  const hint = h("span",{class:"small muted cmp-hint"}, "Enter to send · Shift+Enter for a new line");
+  const post = S.content.find(c => c.id === thread);
+  const dmOthers = thread.startsWith("dm:") ? thread.slice(3).split("|").filter(x => x !== S.meId) : [];
   async function go(){
     const text = ta.value.trim(); if (!text || !S.meId) return;
     send.disabled = true;
-    try{ await db.collection("messages").add({thread, text, authorId:S.meId, mentions:extractMentions(text), createdAt:new Date().toISOString()}); ta.value = ""; }
-    catch(e){ toast(dbErr(e)); }
+    try{
+      if (mode === "req"){
+        const ownerIds = [...new Set([...extractMentions(text), ...dmOthers])];
+        if (!ownerIds.length){ toast("Type @ and pick who it's for."); send.disabled = false; return; }
+        const id = await addTodo(text, ownerIds, due.value, thread, post);
+        await db.collection("messages").add({thread, text, authorId:S.meId, mentions:ownerIds, taskId:id, createdAt:new Date().toISOString()});
+        due.value = ""; showDue(); setMode("req");
+      } else if (mode === "list"){
+        const lines = text.split("\n").map(x => x.trim()).filter(Boolean), ids = [], who = new Set();
+        for (const line of lines){ const o = extractMentions(line); const own = o.length ? o : dmOthers.length === 1 ? dmOthers : [];
+          own.forEach(x => who.add(x)); ids.push(await addTodo(line, own, due.value, thread, post)); }
+        await db.collection("messages").add({thread, text:`To-do list (${ids.length})`, authorId:S.meId, mentions:[...who], taskIds:ids, createdAt:new Date().toISOString()});
+        due.value = ""; showDue(); setMode("list");
+      } else await db.collection("messages").add({thread, text, authorId:S.meId, mentions:extractMentions(text), createdAt:new Date().toISOString()});
+      ta.value = "";
+    }catch(e){ toast(dbErr(e)); }
     send.disabled = false;
   }
   ta.addEventListener("input", () => { active = 0; update(); });
@@ -92,17 +165,10 @@ export function composer(thread){
       if (e.key === "Enter" || e.key === "Tab"){ e.preventDefault(); pick(active); return; }
       if (e.key === "Escape"){ close(); return; }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); go(); }
+    if (e.key === "Enter" && !e.isComposing && (mode === "list" ? (e.metaKey || e.ctrlKey) : !e.shiftKey)){ e.preventDefault(); go(); }
   });
   send.onclick = go;
-  // admins can turn a chat into a request: who it's for comes from the DM or the @mentions typed so far
-  const ask = isAdmin() ? h("button",{class:"btn sm", type:"button", onclick:() => {
-    const dm = thread.startsWith("dm:") ? thread.slice(3).split("|").filter(x => x !== S.meId) : [];
-    const ownerIds = [...new Set([...dm, ...extractMentions(ta.value)])];
-    const post = S.content.find(c => c.id === thread);
-    openTask(null, {ownerIds, thread, text:S.team.reduce((s, m) => m.name ? s.replace(new RegExp("@" + escRe(m.name), "gi"), "") : s, ta.value).replace(/\s+/g, " ").trim().slice(0, 140), postId:post?.id || "", due:post?.publishDate || ""});
-  }}, "+ Request") : null;
-  return h("div",{class:"composer"}, menu, ta, h("div",{class:"cmp-foot"}, h("span",{class:"small muted"},"Enter to send · Shift+Enter for a new line"), h("div",{class:"row"}, ask, send)));
+  return h("div",{class:"composer"}, menu, ta, h("div",{class:"cmp-foot"}, h("div",{class:"row tight cmp-modes"}, reqBtn, listBtn, h("span",{class:"qa-due-w"}, dueBtn, due)), h("div",{class:"row"}, send)));
 }
 
 /* ---------- floating chat panel ---------- */
