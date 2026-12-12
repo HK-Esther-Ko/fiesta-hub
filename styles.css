@@ -1743,3 +1743,15 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
 .hm-cr:hover{background:var(--hover, #f6f7f9)}
 .hm-cr-l{display:flex; flex-direction:column; gap:2px} .hm-cr-l b{font-size:14px} .hm-cr-l small{font-size:12px; color:var(--muted)}
 .hm-cr-v{display:flex; align-items:center; gap:8px} .hm-cr-v b{font-size:22px; font-weight:800; font-variant-numeric:tabular-nums}
+/* phones: shorter week (empty days don't take a tall block), roomier winner card */
+@media (max-width:760px){
+  .wa-day{min-height:0}
+  .wa-day.past:not(.today) .wa-items:empty{display:none}
+}
+@media (max-width:520px){
+  .hm-win{grid-template-columns:88px minmax(0,1fr); gap:12px; padding:14px; align-items:start}
+  .hm-pic{width:88px}
+  .hm-stats{gap:14px}
+  .hm-win h3{font-size:17px}
+  .ax-chnav .ax-cdot{display:none}
+}
