@@ -81,7 +81,7 @@ function importCsv(){
 const METRICS = [["openRate","Open rate", pct], ["clickRate","Click rate", pct], ["unsub","Unsubscribe rate", v => v == null ? "—" : `${v.toFixed(2)}%`], ["delivered","Delivered", num]];
 const valOf = (r, k) => k === "unsub" ? unsubRate(r) : r[k];
 function chart(list, key){
-  const W = 900, H = 230, L = 46, R = 16, T = 14, B = 28;
+  const W = matchMedia("(max-width:640px)").matches ? 420 : 900, H = 230, L = 46, R = 16, T = 14, B = 28;
   const from = list.length ? list[0].date : "", to = list.length ? list[list.length - 1].date : "";
   const t = d => parse(d).getTime(), t0 = from ? t(from) : 0, t1 = to ? t(to) : 1;
   const vals = list.map(r => valOf(r, key)).filter(v => v != null);

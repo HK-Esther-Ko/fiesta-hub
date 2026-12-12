@@ -73,6 +73,14 @@ setNavHook(() => { openGroups.clear(); openGroups.add(S.view); renderNav(); });
 onRender(() => document.querySelectorAll("#nav .nav-sub").length && renderNav());
 document.getElementById("menu-btn").onclick = () => document.body.classList.toggle("nav-open");
 document.getElementById("nav-scrim").onclick = closeMobileNav;
+// phones: swipe in from the left edge to open the menu, swipe left to close it
+{ let x0 = null, y0 = 0, open = false;
+  addEventListener("touchstart", e => { if (innerWidth > 900) return; const t = e.touches[0]; open = document.body.classList.contains("nav-open");
+    x0 = open || t.clientX < 28 ? t.clientX : null; y0 = t.clientY; }, {passive:true});
+  addEventListener("touchend", e => { if (x0 == null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = Math.abs(t.clientY - y0); x0 = null;
+    if (dy > Math.abs(dx)) return;
+    if (!open && dx > 60) document.body.classList.add("nav-open");
+    else if (open && dx < -60) closeMobileNav(); }, {passive:true}); }
 function renderHeader(){
   const me = teamById(S.meId);
   document.getElementById("tb-avatar").replaceChildren(avatar(me || {name:S.myEmail || "?"}, "md"));

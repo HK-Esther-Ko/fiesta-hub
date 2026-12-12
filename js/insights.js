@@ -88,7 +88,7 @@ function trendChart(ig){
       h("button",{type:"button", "aria-pressed":String(mk === k), onclick:() => { S.axM[ch.p] = mk; draw(); }}, l)),
       h("div",{class:"ax-legend"}, h("span",{}, h("i"), "Last 12 weeks"), h("span",{}, h("i",{class:"prev"}), "12 weeks before")));
     if (nums.length < 2 || !Math.max(...nums)){ box.replaceChildren(title, tabs, h("div",{class:"empty"}, ch.empty)); return; }
-    const W = 720, H = 220, L = 46, R = 10, T = 10, B = 24;
+    const W = matchMedia("(max-width:640px)").matches ? 420 : 720, H = 220, L = 46, R = 10, T = 10, B = 24;
     let lo = flat ? Math.min(...nums) : 0, hi = Math.max(...nums);
     const step = [.5,1,2,5,10,20,50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000].find(s => (hi - lo) / s <= 4) || 100000;
     lo = Math.floor(lo / step) * step; hi = Math.max(lo + step, Math.ceil(hi / step) * step);
@@ -241,7 +241,7 @@ export function viewWins(){
 }
 // winners three at a time: arrows to move, dots underneath to show where you are
 function carousel(wins, pick){
-  const per = 3, pages = Math.ceil(wins.length / per);
+  const per = matchMedia("(max-width:640px)").matches ? 2 : 3, pages = Math.ceil(wins.length / per);
   if (S.igWinPage == null || S.igWinPage >= pages) S.igWinPage = Math.max(0, Math.floor(wins.indexOf(pick) / per));
   const track = h("div",{class:"ax-track3"}, ...wins.map((r, i) => tile(r, i, r === pick, () => { S.igPick = r.c.id; renderMain(); })));
   const prev = h("button",{class:"ax-arrow", type:"button", "aria-label":"Previous winners"}, "‹");

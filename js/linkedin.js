@@ -65,7 +65,7 @@ function weekly(days){
   return [...w.entries()].map(([date, a]) => ({date, ...total(a)}));
 }
 function chart(rows, key){
-  const W = 900, H = 230, L = 50, R = 16, T = 14, B = 28;
+  const W = matchMedia("(max-width:640px)").matches ? 420 : 900, H = 230, L = 50, R = 16, T = 14, B = 28;
   if (rows.length < 2) return h("p",{class:"ax-sub"},"Not enough days yet.");
   const vals = rows.map(r => r[key] ?? 0); let hi = Math.max(...vals) * 1.15 || 1;
   const x = i => L + (W - L - R) * (i / (rows.length - 1)), y = v => T + (H - T - B) * (1 - v / hi);

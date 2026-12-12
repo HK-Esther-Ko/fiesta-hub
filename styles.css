@@ -1755,3 +1755,32 @@ button.gc-stale:hover{opacity:1; color:var(--ink)}
   .hm-win h3{font-size:17px}
   .ax-chnav .ax-cdot{display:none}
 }
+/* ---------- phones: the page stays put sideways; only tab rows and wide tables slide ---------- */
+@media (max-width:900px){
+  html, body{overflow-x:clip; max-width:100%}
+  main, .main, #main{min-width:0; max-width:100%}
+}
+@media (max-width:640px){
+  /* tab rows scroll by themselves */
+  .ax-nav, .ax-subnav, .ax-tabs, .nl-brands, .seg, .tabs{flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+  .ax-nav::-webkit-scrollbar, .ax-subnav::-webkit-scrollbar, .ax-tabs::-webkit-scrollbar, .nl-brands::-webkit-scrollbar, .seg::-webkit-scrollbar, .tabs::-webkit-scrollbar{display:none}
+  .ax-nav{gap:20px} .ax-nav button, .ax-subnav button, .ax-tabs button, .nl-brands button{flex:none; white-space:nowrap}
+  .nl-brands button{padding:7px 12px; font-size:13px}
+  .ax-tabs .ax-legend{flex:none; margin-left:12px}
+  /* month calendar fits the screen: 7 narrow columns, small marks */
+  .mcal{grid-template-columns:repeat(7, minmax(0,1fr)); overflow:hidden}
+  .mcal-dow{padding:6px 2px; text-align:center; font-size:10.5px}
+  .mcal-day{min-height:70px; padding:4px 3px; gap:3px}
+  .mcal-add{display:none}
+  .mc, .mev{padding:2px 3px; gap:2px; font-size:9.5px; border-radius:4px}
+  .mc svg, .mev svg{width:9px; height:9px; flex:none}
+  .mcal-note{font-size:9.5px}
+  /* winners: two per view */
+  .ax-track3{grid-auto-columns:calc((100% - 16px) / 2)}
+  /* chart text stays readable */
+  .lc-axis, .ax-axis{font-size:13px}
+}
+@media (max-width:640px){
+  .ax-mid{grid-template-columns:minmax(0,1fr)}
+  .ax-panel, .ax-trend, .ax-chart{min-width:0; max-width:100%}
+}
