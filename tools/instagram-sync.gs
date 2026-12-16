@@ -67,7 +67,9 @@ function syncInstagram(){
     const igDay = p => (p.ch && p.ch.Instagram && p.ch.Instagram.date) || p.publishDate;
     const open = posts.filter(p => igDay(p) === day && (p.platforms || [p.platform]).includes("Instagram") && !(p.postUrls || {}).Instagram && !p.postUrl);
     const fmtOf = p => (p.formats && p.formats.Instagram) || p.format;
-    let post = posts.find(p => (p.postUrls || {}).Instagram === m.permalink || p.postUrl === m.permalink)
+    // match by the post's ID, so /p/ID and /reel/ID links count as the same post
+    const code = u => (String(u || "").match(/\/(?:p|reel|tv)\/([^/?#]+)/) || [])[1], mc = code(m.permalink);
+    let post = posts.find(p => (p.postUrls || {}).Instagram === m.permalink || p.postUrl === m.permalink || (mc && (code((p.postUrls || {}).Instagram) === mc || code(p.postUrl) === mc)))
       || open.find(p => fmtOf(p) === format || !fmtOf(p)) || (open.length === 1 ? open[0] : null);
     const perf = (post && post.perf && post.perf.Instagram) || {}, patch = {};
     const needDay = ageDays >= 1 && perf.views24 == null, needWeek = ageDays >= 7 && !perf.syncedWeek && perf.likes == null;

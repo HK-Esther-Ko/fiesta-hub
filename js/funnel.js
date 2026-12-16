@@ -534,7 +534,9 @@ function openSettings(){
 function openImport(){
   const pick = h("input",{type:"file", id:"fi-file", accept:"application/json,.json"}), msg = h("div",{class:"cmp-status"}), out = h("div",{class:"preview"});
   // the same post with or without ?img_index=1 or a trailing slash
-  const cleanUrl = u => String(u || "").split(/[?#]/)[0].replace(/\/+$/, "").toLowerCase();
+  // the same Instagram post can be linked as /p/ID or /reel/ID: compare by its ID
+  const cleanUrl = u => { const s = String(u || "").split(/[?#]/)[0].replace(/\/+$/, ""), ig = s.match(/instagram\.com\/(?:p|reel|tv)\/([^/]+)/i);
+    return ig ? "ig:" + ig[1] : s.toLowerCase(); };
   let plan = null;
   pick.onchange = async () => {
     try{

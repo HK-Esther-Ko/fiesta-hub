@@ -136,10 +136,11 @@ function numbersCard(chans){
   const d30 = ymd(addDays(parse(today()), -30)), d60 = ymd(addDays(parse(today()), -60));
   const pctCh = (a, b) => b ? Math.round((a - b) / b * 100) : null;
   const delta = (d, unit) => d == null ? null : h("span",{class:"delta " + (d >= 0 ? "up" : "down")}, `${d >= 0 ? "▲" : "▼"} ${unit ? Math.abs(d).toFixed(1) : Math.abs(d)}${unit || "%"}`);
-  // Instagram: post views
-  const ig = funnelRows().filter(r => r.p === "Instagram"), v = r => r.m?.views ?? r.m?.live?.views ?? 0;
+  // Instagram: average views per post (a total would just follow how many posts went up)
+  const ig = funnelRows().filter(r => r.p === "Instagram"), v = r => r.m?.views ?? r.m?.live?.views;
   const igNow = ig.filter(r => r.date >= d30), igBefore = ig.filter(r => r.date >= d60 && r.date < d30);
-  const views = igNow.reduce((s, r) => s + v(r), 0), viewsB = igBefore.reduce((s, r) => s + v(r), 0);
+  const avg = a => { const k = a.filter(r => v(r) != null); return k.length ? Math.round(k.reduce((s, r) => s + +v(r), 0) / k.length) : 0; };
+  const views = avg(igNow), viewsB = avg(igBefore);
   const wins = new Set(igNow.filter(r => r.winner).map(r => r.c.id)).size;
   // Newsletter: issues sent, open rate (real opens only)
   const nl = nlIssues(), nlNow = nl.filter(r => r.date >= d30), nlB = nl.filter(r => r.date >= d60 && r.date < d30);
@@ -154,7 +155,7 @@ function numbersCard(chans){
     h("span",{class:"hm-cr-v"}, h("b",{}, has ? big : "—"), has ? d : null));
   return card("Last 30 days", linkBtn("Analytics", () => setView("analytics")),
     h("div",{class:"hm-crs"},
-      row("Instagram", "instagram", short(views), delta(pctCh(views, viewsB)), `post views · ${wins} winner${wins === 1 ? "" : "s"}`, ig.length > 0),
+      row("Instagram", "instagram", short(views), delta(pctCh(views, viewsB)), `views per post · ${igNow.length} post${igNow.length === 1 ? "" : "s"} · ${wins} winner${wins === 1 ? "" : "s"}`, ig.length > 0),
       row("Newsletter", "newsletter", or == null ? "—" : `${or.toFixed(1)}%`, or != null && orB != null ? delta(+(or - orB).toFixed(1), " pts") : null, `open rate · ${nlNow.length} issue${nlNow.length === 1 ? "" : "s"} sent`, nl.length > 0),
       row("LinkedIn", "linkedin", short(liNow), delta(pctCh(liNow, liB)), "page impressions", days.length > 0)),
     chans.length ? chanRow(chans) : null);

@@ -134,7 +134,9 @@ export function viewOverview(){
   const scoredNow = now.filter(r => r.score != null), scoredBefore = before.filter(r => r.score != null);
   const wins = uniqWinners(now), rate = pct(scoredNow.filter(r => r.winner).length, scoredNow.length), ratePrev = pct(scoredBefore.filter(r => r.winner).length, scoredBefore.length);
   const top = whatWins(ig.filter(r => r.score != null && r.date >= since(90))).lines.find(([l]) => l !== "Post less");
-  const views = now.reduce((s, r) => s + (val(r, "views") || 0), 0), viewsPrev = before.reduce((s, r) => s + (val(r, "views") || 0), 0);
+  // views per post: a total would just follow how many posts went up
+  const avgV = a => { const k = a.filter(r => val(r, "views") != null); return k.length ? Math.round(k.reduce((s, r) => s + +val(r, "views"), 0) / k.length) : 0; };
+  const views = avgV(now), viewsPrev = avgV(before);
   const dv = viewsPrev ? Math.round((views - viewsPrev) / viewsPrev * 100) : null;
   const spark = weekly(ig, "views", 0).slice(-8), sHi = Math.max(1, ...spark);
   const mine = needsNumbers(true);
@@ -154,7 +156,7 @@ export function viewOverview(){
     h("div",{class:"ax-chans"},
       card("Instagram", [
         h("div",{class:"ax-chan-v"}, h("b",{}, big(views)), dv == null ? null : h("span",{class:dv >= 0 ? "up" : "down"}, `${dv >= 0 ? "+" : ""}${dv}%`)),
-        h("div",{class:"ax-sub"}, "post views, last 30 days"),
+        h("div",{class:"ax-sub"}, `views per post, last 30 days · ${now.length} posts`),
         h("div",{class:"ax-spark", "aria-hidden":"true"}, ...spark.map(v => h("i",{style:`height:${Math.max(6, v / sHi * 100)}%`}))),
         h("div",{class:"ax-chan-w"}, h("b",{}, `${wins.length} winner${wins.length === 1 ? "" : "s"}`), ` · win rate ${rate}%`)]),
       card("Newsletter", nlCardBody()), card("LinkedIn", liCardBody())),
@@ -198,6 +200,7 @@ function igStrip(all, rows){
   const n = S.fnPeriod === "all" ? null : +S.fnPeriod, from = n ? ymd(addDays(parse(today()), -n)) : "", pfrom = n ? ymd(addDays(parse(today()), -2 * n)) : "";
   const prev = n ? all.filter(r => r.p === "Instagram" && r.date >= pfrom && r.date < from) : [];
   const sum = (a, k) => a.reduce((s, r) => s + (val(r, k) || 0), 0);
+  const avg = (a, k) => { const x = a.filter(r => val(r, k) != null); return x.length ? Math.round(sum(x, k) / x.length) : 0; };
   const wr = a => { const sc = a.filter(r => r.score != null); return sc.length ? pct(sc.filter(r => r.winner).length, sc.length) : null; };
   const ch = (a, b, rate) => { if (!n || !prev.length || a == null || b == null || (!rate && !b)) return h("small",{class:"ax-sub"}, n ? "no earlier posts" : "all time");
     const d = rate ? a - b : Math.round((a - b) / b * 100);
@@ -206,7 +209,7 @@ function igStrip(all, rows){
   const w = wr(rows), wp = wr(prev);
   return h("section",{class:"ax-strip"},
     tile("Posts", rows.length.toLocaleString("en-US"), h("small",{class:"ax-sub"}, n && prev.length ? `${prev.length} the ${n} days before` : "")),
-    tile("Views", big(sum(rows, "views")), ch(sum(rows, "views"), sum(prev, "views"))),
+    tile("Views per post", big(avg(rows, "views")), ch(avg(rows, "views"), avg(prev, "views"))),
     tile("Saves", big(sum(rows, "saves")), ch(sum(rows, "saves"), sum(prev, "saves"))),
     tile("Shares", big(sum(rows, "shares")), ch(sum(rows, "shares"), sum(prev, "shares"))),
     tile("Win rate", w == null ? "—" : `${w}%`, ch(w, wp, true)));
